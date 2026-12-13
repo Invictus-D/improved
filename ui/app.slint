@@ -1,0 +1,3749 @@
+import { ScrollView } from "std-widgets.slint";
+import { Theme, HabitItem, WeekDayItem, HeatmapCell, DailyBarItem, MoodBarItem, HabitStatItem, DayHabitDetail } from "./theme.slint";
+export { Theme }
+import { WeekDayPill, TimelineRow, SettingsToggleRow, PillTab, HeatTile, IconSwatch, ChoiceChip } from "./components.slint";
+import { PrivacyPolicyModal, LicensesModal } from "./about_modals.slint";
+
+export component MainWindow inherits Window {
+    title: "Improved";
+    default-font-family: Theme.font-family;
+    background: Theme.bg;
+
+    in property <bool> dark-mode: true;
+    in property <bool> heatmap-expanded: false;
+    in property <string> today-date: "December 2026";
+    in property <string> selected-date-sub: "Today";
+    in property <int> completed-count: 0;
+    in property <int> today-percent: 0;
+    in property <int> selected-done-count: 0;
+    in property <int> total-count: 0;
+    in property <int> current-streak: 0;
+    in property <int> best-streak: 0;
+    in property <int> total-checkins: 0;
+    in property <int> month-rate: 0;
+    in property <string> insight-best-day: "No data";
+    in property <string> insight-consistent: "No data";
+    in property <string> insight-weakest: "No data";
+    in property <string> year-label: "Year in review";
+    in property <int> year-checkins: 0;
+    in property <int> year-longest-streak: 0;
+    in property <string> year-most-improved: "Keep going";
+    in property <[HabitStatItem]> habit-stats: [];
+    in property <[DayHabitDetail]> cal-day-habits: [];
+    in property <string> ring-path: "";
+    in property <int> active-filter: 0;
+    in property <int> category-filter: -1;
+    in property <[HabitItem]> habits: [];
+    in property <[WeekDayItem]> week-days: [];
+    in property <[DailyBarItem]> weekly-bars: [];
+    in property <[MoodBarItem]> mood-bars: [];
+    in property <string> avg-mood-label: "No mood logs yet";
+    in-out property <string> selected-mood-label: "";
+    in property <int> graph-days: 7;
+    in-out property <string> selected-bar-label: "";
+    in-out property <string> selected-cal-date: "";
+    in property <[HeatmapCell]> heatmap: [];
+    in property <string> heatmap-range: "";
+    in property <string> calendar-month-label: "";
+    in-out property <string> selected-day-label: "";
+    in property <string> d0-lbl: "M";
+    in property <string> d1-lbl: "T";
+    in property <string> d2-lbl: "W";
+    in property <string> d3-lbl: "T";
+    in property <string> d4-lbl: "F";
+    in property <string> d5-lbl: "S";
+    in property <string> d6-lbl: "S";
+
+    in property <bool> is-viewing-today: true;
+    in property <string> now-time-label: "";
+
+    in-out property <string> new-habit-text: "";
+    in-out property <string> new-habit-time: "";
+    in-out property <string> new-habit-time-display: "Any time";
+    in-out property <int> new-habit-target: 1;
+    in-out property <int> new-habit-category: 0;
+    in-out property <int> new-habit-freq: 0;
+    in-out property <int> new-days-mask: 127;
+    in-out property <int> edit-days-mask: 127;
+    in-out property <bool> input-error: false;
+    in-out property <bool> show-welcome: true;
+    in-out property <bool> is-first-launch: false;
+    in-out property <bool> show-add: false;
+    in-out property <bool> show-stats: false;
+    in-out property <bool> show-settings: false;
+    in-out property <bool> nav-hidden: false;
+    in-out property <bool> confirm-reset-today: false;
+    in-out property <bool> confirm-purge-history: false;
+    in-out property <bool> confirm-clear-all: false;
+    in property <bool> haptics-enabled: true;
+    in property <bool> reminders-enabled: true;
+    in property <bool> water-reminders-enabled: true;
+    in property <bool> show-streaks: true;
+    in property <bool> show-daily-note: true;
+    in property <bool> group-by-slot: false;
+    in-out property <string> search-query: "";
+    in-out property <bool> show-note-modal: false;
+    in-out property <int> daily-mood: 0; // 0=none, 1=Low, 2=Okay, 3=Good, 4=Great
+    in-out property <string> daily-note: "";
+    in-out property <int> edit-mood: 0;
+    in-out property <string> edit-note-text: "";
+    property <length> last-tasks-y: 0px;
+    property <length> last-stats-y: 0px;
+    property <length> last-settings-y: 0px;
+
+    in property <bool> show-undo: false;
+    in-out property <bool> show-milestone: false;
+    in property <string> milestone-label: "";
+    in property <string> undo-label: "";
+
+    in-out property <bool> show-edit: false;
+    in-out property <bool> edit-error: false;
+    in-out property <int> edit-id: 0;
+    in-out property <string> edit-title: "";
+    in-out property <int> edit-category: 0;
+    in-out property <int> edit-slot: 0;
+    in-out property <string> edit-time: "";
+    in-out property <string> edit-time-display: "Any time";
+    in-out property <int> edit-freq: 0;
+    in-out property <int> edit-target: 1;
+    in-out property <int> edit-icon: -1;
+    in-out property <bool> edit-skipped: false;
+    in property <int> edit-streak: 0;
+    in property <int> edit-total: 0;
+    in property <int> edit-rate-28: 0;
+
+    // Visual AM/PM Time Picker state
+    in-out property <bool> show-time-picker: false;
+    in-out property <int> tp-for-edit: 0; // 0 = Add modal, 1 = Edit modal
+    in-out property <int> tp-hour: 7;     // 1..=12
+    in-out property <int> tp-minute: 0;   // 0..=59
+    in-out property <bool> tp-is-pm: false;
+
+    callback finish-onboarding();
+    callback add-habit(string, string, int, int, int);
+    callback toggle-habit(int);
+    callback toggle-skip(int);
+    callback move-habit(int, int);
+    callback save-daily-note(int, string);
+    callback delete-habit(int);
+    callback undo-delete();
+    callback open-edit(int);
+    callback save-edit(int, string, int, int, string, int, int, int);
+    callback open-time-picker(int);
+    callback apply-time-picker(bool);
+    callback set-filter(int);
+    callback set-category-filter(int);
+    callback toggle-theme();
+    callback toggle-haptics();
+    callback toggle-reminders();
+    callback toggle-water-reminders();
+    callback toggle-show-streaks();
+    callback toggle-show-daily-note();
+    callback toggle-group-by-slot();
+    callback set-search-query(string);
+    callback export-backup();
+    callback import-backup();
+    callback share-backup();
+    callback share-stats();
+    callback purge-history();
+    callback reset-today();
+    callback clear-all-data();
+    callback toggle-heatmap();
+    callback prev-month();
+    callback next-month();
+    callback toggle-graph-days();
+    callback stats-opened();
+    callback set-graph-days(int);
+    callback select-calendar-date(string);
+    callback open-calendar-date(string);
+    in-out property <string> user-name: "";
+    in-out property <string> draft-user-name: "";
+    in-out property <bool> editing-name: false;
+    in-out property <bool> start-screen-open: false;
+    in-out property <bool> week-start-open: false;
+    in property <int> default-tab: 0;
+    in property <bool> week-start-sun: false;
+    in property <bool> show-search: true;
+    in property <bool> streak-freeze: true;
+    in property <bool> quiet-hours-enabled: false;
+    in property <string> quiet-hours-label: "22:00 – 06:00";
+    in property <string> quiet-start-label: "22:00";
+    in property <string> quiet-end-label: "06:00";
+    in property <bool> daily-summary-enabled: false;
+    in property <string> daily-summary-label: "9:00 pm";
+    in property <string> last-backup-label: "No backup yet";
+    in-out property <bool> confirm-restore-defaults: false;
+    in-out property <bool> show-privacy-modal: false;
+    in-out property <bool> show-licenses-modal: false;
+    in-out property <bool> heart-beat: false;
+
+    Timer {
+        interval: 700ms;
+        running: root.show-settings;
+        triggered => {
+            root.heart-beat = !root.heart-beat;
+        }
+    }
+
+    // Auto-reset destructive 2-tap confirm states after 5 seconds for safety (B9).
+    Timer {
+        interval: 5000ms;
+        running: root.confirm-reset-today || root.confirm-purge-history || root.confirm-clear-all || root.confirm-restore-defaults;
+        triggered => {
+            root.confirm-reset-today = false;
+            root.confirm-purge-history = false;
+            root.confirm-clear-all = false;
+            root.confirm-restore-defaults = false;
+        }
+    }
+
+    callback save-user-name(string);
+    callback set-default-tab(int);
+    callback toggle-week-start();
+    callback toggle-show-search();
+    callback toggle-streak-freeze();
+    callback toggle-quiet-hours();
+    callback adjust-quiet-hours(int, int);
+    callback toggle-daily-summary();
+    callback adjust-summary-hour(int);
+    callback backup-now();
+    callback restore-default-habits();
+    callback select-day(int);
+    callback toggle-custom-day(int, int);
+
+    // Handle Android hardware / gesture Back button cleanly (Key.Back / Key.Escape)
+    back-scope := FocusScope {
+        width: 100%;
+        height: 100%;
+
+        init => {
+            self.focus();
+        }
+
+        capture-key-pressed(event) => {
+            if (event.text == Key.Back || event.text == Key.Escape) {
+                if (root.show-time-picker) {
+                    root.show-time-picker = false;
+                    return accept;
+                }
+                if (root.show-note-modal) {
+                    root.show-note-modal = false;
+                    return accept;
+                }
+                if (root.show-edit) {
+                    root.edit-error = false;
+                    root.show-edit = false;
+                    return accept;
+                }
+                if (root.show-add) {
+                    root.input-error = false;
+                    root.show-add = false;
+                    return accept;
+                }
+                if (root.show-privacy-modal) {
+                    root.show-privacy-modal = false;
+                    return accept;
+                }
+                if (root.show-licenses-modal) {
+                    root.show-licenses-modal = false;
+                    return accept;
+                }
+                if (root.start-screen-open || root.week-start-open) {
+                    root.start-screen-open = false;
+                    root.week-start-open = false;
+                    return accept;
+                }
+                if (root.show-settings) {
+                    root.show-settings = false;
+                    root.editing-name = false;
+                root.start-screen-open = false;
+                root.week-start-open = false;
+                    root.confirm-reset-today = false;
+                    root.confirm-purge-history = false;
+                    root.confirm-clear-all = false;
+                    root.confirm-restore-defaults = false;
+                    root.nav-hidden = false;
+                    return accept;
+                }
+                if (root.show-stats) {
+                    root.show-stats = false;
+                    root.nav-hidden = false;
+                    return accept;
+                }
+            }
+            return reject;
+        }
+
+    VerticalLayout {
+        padding-left: 18px;
+        padding-right: 18px;
+        padding-top: 56px;
+        padding-bottom: 18px;
+        spacing: 16px;
+
+        // Top Header (full-width directly inside parent VerticalLayout so text never truncates)
+        VerticalLayout {
+            vertical-stretch: 0;
+            spacing: 4px;
+
+            Text {
+                text: root.show-settings ? "Settings" : (root.show-stats ? "Stats" : root.today-date);
+                color: root.dark-mode ? #fafafa : #09090b;
+                font-size: 28px;
+                font-weight: 800;
+                horizontal-alignment: root.show-settings ? center : left;
+            }
+
+            if !root.show-settings : Text {
+                text: root.show-stats
+                    ? root.selected-date-sub
+                    : root.selected-date-sub + "  ·  " + root.selected-done-count + "/" + root.total-count + " done";
+                color: Theme.text-muted;
+                font-size: 13px;
+                font-weight: 500;
+                horizontal-alignment: left;
+            }
+        }
+
+        // Full-width Horizontal Week Day Picker (fixed compact height, zero stretching)
+        if !root.show-stats && !root.show-settings && root.week-days.length == 7 : HorizontalLayout {
+            height: 70px;
+            vertical-stretch: 0;
+            spacing: 6px;
+
+            for wd in root.week-days : WeekDayPill {
+                item: wd;
+                dark-mode: root.dark-mode;
+                clicked => { root.select-day(wd.day-offset); }
+            }
+        }
+
+        // Clean Filter Strip on Timeline view (All | Pending | Done)
+        if !root.show-stats && !root.show-settings : HorizontalLayout {
+            alignment: start;
+            spacing: 6px;
+
+            ChoiceChip {
+                label: "All";
+                active: root.active-filter == 0;
+                dark-mode: root.dark-mode;
+                clicked => { root.set-filter(0); }
+            }
+            ChoiceChip {
+                label: "Pending";
+                active: root.active-filter == 1;
+                dark-mode: root.dark-mode;
+                clicked => { root.set-filter(1); }
+            }
+            ChoiceChip {
+                label: "Done";
+                active: root.active-filter == 2;
+                dark-mode: root.dark-mode;
+                clicked => { root.set-filter(2); }
+            }
+        }
+
+        // Compact Search Bar on Timeline view
+        if !root.show-stats && !root.show-settings && root.show-search : Rectangle {
+            height: 36px;
+            border-radius: 12px;
+            background: Theme.surface;
+            border-width: 1px;
+            border-color: Theme.border;
+
+            Path {
+                x: 12px;
+                y: 10px;
+                width: 16px;
+                height: 16px;
+                viewbox-x: 0;
+                viewbox-y: 0;
+                viewbox-width: 24;
+                viewbox-height: 24;
+                commands: "M 11 19 A 8 8 0 1 1 11 3 A 8 8 0 0 1 11 19 Z M 21 21 L 16.65 16.65";
+                stroke: Theme.text-muted;
+                stroke-width: 2px;
+                stroke-line-cap: round;
+                fill: transparent;
+            }
+
+            if root.search-query == "" : Text {
+                x: 36px;
+                y: 0;
+                width: parent.width - 70px;
+                height: parent.height;
+                text: "Search habits...";
+                color: Theme.text-muted;
+                font-size: 13px;
+                vertical-alignment: center;
+            }
+
+            search-input := TextInput {
+                x: 36px;
+                y: 0;
+                width: parent.width - 70px;
+                height: parent.height;
+                text <=> root.search-query;
+                color: Theme.text-primary;
+                font-size: 13px;
+                vertical-alignment: center;
+                single-line: true;
+                edited => { root.set-search-query(root.search-query); }
+            }
+
+            if root.search-query != "" : Rectangle {
+                x: parent.width - 32px;
+                y: 6px;
+                width: 24px;
+                height: 24px;
+                border-radius: 12px;
+                background: Theme.surface-muted;
+
+                Text {
+                    text: "×";
+                    color: Theme.text-primary;
+                    font-size: 15px;
+                    font-weight: 700;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+
+                TouchArea {
+                    clicked => {
+                        root.search-query = "";
+                        root.set-search-query("");
+                    }
+                }
+            }
+        }
+
+        // Main Area: Vertical Daily Timeline OR Stats Screen
+        Rectangle {
+            vertical-stretch: 1;
+            background: transparent;
+
+            // SETTINGS TAB
+            if root.show-settings : ScrollView {
+                width: 100%;
+                height: 100%;
+                vertical-scrollbar-policy: always-off;
+                horizontal-scrollbar-policy: always-off;
+                scrolled => {
+                    root.start-screen-open = false;
+                    root.week-start-open = false;
+                    if self.content-y > -12px {
+                        root.nav-hidden = false;
+                    } else if self.content-y < root.last-settings-y - 8px {
+                        root.nav-hidden = true;
+                    } else if self.content-y > root.last-settings-y + 8px {
+                        root.nav-hidden = false;
+                    }
+                    root.last-settings-y = self.content-y;
+                }
+
+                VerticalLayout {
+                    width: parent.visible-width;
+                    spacing: 12px;
+                    padding-bottom: 120px;
+                    alignment: start;
+
+                    // Personalization Card
+                    Rectangle {
+                        border-radius: Theme.radius-xl;
+                        background: Theme.surface;
+                        border-width: 1px;
+                        border-color: Theme.border;
+
+                        VerticalLayout {
+                            padding: 16px;
+                            spacing: 10px;
+
+                            Text {
+                                text: "PERSONALIZATION";
+                                color: Theme.text-muted;
+                                font-size: 10px;
+                                font-weight: 700;
+                                letter-spacing: 0.8px;
+                            }
+
+                            // Saved state: shows saved name + subtle green check + Edit button
+                            if !root.editing-name && root.user-name != "" : HorizontalLayout {
+                                spacing: 8px;
+
+                                Rectangle {
+                                    horizontal-stretch: 1;
+                                    height: 40px;
+                                    border-radius: 12px;
+                                    background: Theme.surface-muted;
+                                    border-width: 1px;
+                                    border-color: Theme.border;
+
+                                    HorizontalLayout {
+                                        padding-left: 12px;
+                                        padding-right: 12px;
+                                        spacing: 8px;
+
+                                        Text {
+                                            text: root.user-name;
+                                            color: Theme.text-primary;
+                                            font-size: 13px;
+                                            font-weight: 700;
+                                            horizontal-stretch: 1;
+                                            vertical-alignment: center;
+                                            overflow: elide;
+                                        }
+                                        Text {
+                                            text: "✓ Saved";
+                                            color: Theme.accent-green;
+                                            font-size: 11px;
+                                            font-weight: 700;
+                                            vertical-alignment: center;
+                                        }
+                                    }
+                                }
+
+                                Rectangle {
+                                    width: 68px;
+                                    height: 40px;
+                                    border-radius: 12px;
+                                    background: Theme.surface-muted;
+                                    border-width: 1px;
+                                    border-color: Theme.border-strong;
+
+                                    Text {
+                                        text: "Edit";
+                                        color: Theme.text-primary;
+                                        font-size: 12px;
+                                        font-weight: 700;
+                                        horizontal-alignment: center;
+                                        vertical-alignment: center;
+                                    }
+                                    TouchArea {
+                                        clicked => {
+                                            root.draft-user-name = root.user-name;
+                                            root.editing-name = true;
+                                        }
+                                    }
+                                }
+                            }
+
+                            // Editing state: shows input field + Save button
+                            if root.editing-name || root.user-name == "" : HorizontalLayout {
+                                spacing: 8px;
+
+                                Rectangle {
+                                    horizontal-stretch: 1;
+                                    height: 40px;
+                                    border-radius: 12px;
+                                    background: Theme.surface-muted;
+                                    border-width: 1px;
+                                    border-color: Theme.border;
+
+                                    if root.draft-user-name == "" : Text {
+                                        x: 12px;
+                                        text: "Your name (optional)";
+                                        color: Theme.text-muted;
+                                        font-size: 13px;
+                                        font-weight: 500;
+                                        vertical-alignment: center;
+                                        height: parent.height;
+                                    }
+
+                                    name-input := TextInput {
+                                        x: 12px;
+                                        width: parent.width - 24px;
+                                        height: parent.height;
+                                        text <=> root.draft-user-name;
+                                        color: Theme.text-primary;
+                                        font-size: 13px;
+                                        font-weight: 600;
+                                        vertical-alignment: center;
+                                        single-line: true;
+                                        accepted => {
+                                            root.user-name = self.text;
+                                            root.save-user-name(self.text);
+                                            root.editing-name = false;
+                root.start-screen-open = false;
+                root.week-start-open = false;
+                                        }
+                                    }
+                                }
+
+                                Rectangle {
+                                    width: 68px;
+                                    height: 40px;
+                                    border-radius: 12px;
+                                    background: Theme.selected-bg;
+
+                                    Text {
+                                        text: "Save";
+                                        color: Theme.selected-fg;
+                                        font-size: 12px;
+                                        font-weight: 700;
+                                        horizontal-alignment: center;
+                                        vertical-alignment: center;
+                                    }
+                                    TouchArea {
+                                        clicked => {
+                                            root.user-name = root.draft-user-name;
+                                            root.save-user-name(root.draft-user-name);
+                                            root.editing-name = false;
+                root.start-screen-open = false;
+                root.week-start-open = false;
+                                        }
+                                    }
+                                }
+                            }
+
+                            Rectangle { height: 1px; background: Theme.border; }
+
+                            // Start screen dropdown chooser
+                            HorizontalLayout {
+                                spacing: 8px;
+                                Text {
+                                    text: "Start screen";
+                                    color: Theme.text-primary;
+                                    font-size: 13px;
+                                    font-weight: 600;
+                                    horizontal-stretch: 1;
+                                    vertical-alignment: center;
+                                }
+                                Rectangle {
+                                    width: 118px;
+                                    height: 36px;
+                                    border-radius: 10px;
+                                    background: Theme.surface-muted;
+                                    border-width: 1px;
+                                    border-color: root.start-screen-open ? Theme.accent-green : Theme.border-strong;
+
+                                    HorizontalLayout {
+                                        padding-left: 12px;
+                                        padding-right: 10px;
+                                        Text {
+                                            text: root.default-tab == 0 ? "Today" : "Stats";
+                                            color: Theme.text-primary;
+                                            font-size: 12px;
+                                            font-weight: 700;
+                                            horizontal-stretch: 1;
+                                            vertical-alignment: center;
+                                        }
+                                        Path {
+                                            width: 14px;
+                                            height: 14px;
+                                            y: (parent.height - 14px) / 2;
+                                            viewbox-x: 0;
+                                            viewbox-y: 0;
+                                            viewbox-width: 24;
+                                            viewbox-height: 24;
+                                            commands: root.start-screen-open ? "M 6 15 L 12 9 L 18 15" : "M 6 9 L 12 15 L 18 9";
+                                            stroke: Theme.text-muted;
+                                            stroke-width: 2.2px;
+                                            stroke-line-cap: round;
+                                            stroke-line-join: round;
+                                            fill: transparent;
+                                        }
+                                    }
+                                    TouchArea {
+                                        clicked => {
+                                            root.start-screen-open = !root.start-screen-open;
+                                            root.week-start-open = false;
+                                        }
+                                    }
+                                }
+                            }
+                            // Week starts on dropdown chooser
+                            HorizontalLayout {
+                                spacing: 8px;
+                                Text {
+                                    text: "Week starts on";
+                                    color: Theme.text-primary;
+                                    font-size: 13px;
+                                    font-weight: 600;
+                                    horizontal-stretch: 1;
+                                    vertical-alignment: center;
+                                }
+                                Rectangle {
+                                    width: 118px;
+                                    height: 36px;
+                                    border-radius: 10px;
+                                    background: Theme.surface-muted;
+                                    border-width: 1px;
+                                    border-color: root.week-start-open ? Theme.accent-green : Theme.border-strong;
+
+                                    HorizontalLayout {
+                                        padding-left: 12px;
+                                        padding-right: 10px;
+                                        Text {
+                                            text: root.week-start-sun ? "Sunday" : "Monday";
+                                            color: Theme.text-primary;
+                                            font-size: 12px;
+                                            font-weight: 700;
+                                            horizontal-stretch: 1;
+                                            vertical-alignment: center;
+                                        }
+                                        Path {
+                                            width: 14px;
+                                            height: 14px;
+                                            y: (parent.height - 14px) / 2;
+                                            viewbox-x: 0;
+                                            viewbox-y: 0;
+                                            viewbox-width: 24;
+                                            viewbox-height: 24;
+                                            commands: root.week-start-open ? "M 6 15 L 12 9 L 18 15" : "M 6 9 L 12 15 L 18 9";
+                                            stroke: Theme.text-muted;
+                                            stroke-width: 2.2px;
+                                            stroke-line-cap: round;
+                                            stroke-line-join: round;
+                                            fill: transparent;
+                                        }
+                                    }
+                                    TouchArea {
+                                        clicked => {
+                                            root.week-start-open = !root.week-start-open;
+                                            root.start-screen-open = false;
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Appearance Card
+                    Rectangle {
+                        border-radius: Theme.radius-xl;
+                        background: Theme.surface;
+                        border-width: 1px;
+                        border-color: Theme.border;
+
+                        VerticalLayout {
+                            padding: 16px;
+                            spacing: 2px;
+
+                            Text {
+                                text: "APPEARANCE";
+                                color: Theme.text-muted;
+                                font-size: 10px;
+                                font-weight: 700;
+                                letter-spacing: 0.8px;
+                            }
+
+                            SettingsToggleRow {
+                                title: "Dark mode";
+                                subtitle: root.dark-mode ? "Using dark theme" : "Using light theme";
+                                checked: root.dark-mode;
+                                dark-mode: root.dark-mode;
+                                toggled => { root.toggle-theme(); }
+                            }
+                        }
+                    }
+
+                    // Notifications & Haptics Card
+                    Rectangle {
+                        border-radius: Theme.radius-xl;
+                        background: Theme.surface;
+                        border-width: 1px;
+                        border-color: Theme.border;
+
+                        VerticalLayout {
+                            padding: 16px;
+                            spacing: 2px;
+
+                            Text {
+                                text: "NOTIFICATIONS & HAPTICS";
+                                color: Theme.text-muted;
+                                font-size: 10px;
+                                font-weight: 700;
+                                letter-spacing: 0.8px;
+                            }
+
+                            SettingsToggleRow {
+                                title: "Reminders";
+                                subtitle: "Master switch for habit notifications";
+                                checked: root.reminders-enabled;
+                                dark-mode: root.dark-mode;
+                                toggled => { root.toggle-reminders(); }
+                            }
+                            Rectangle { height: 1px; background: Theme.border; }
+                            SettingsToggleRow {
+                                title: "4L Water reminders";
+                                subtitle: "7am, 12pm, 5pm, 10pm check-ins";
+                                checked: root.water-reminders-enabled;
+                                dark-mode: root.dark-mode;
+                                toggled => { root.toggle-water-reminders(); }
+                            }
+                            Rectangle { height: 1px; background: Theme.border; }
+                            SettingsToggleRow {
+                                title: "Haptic feedback";
+                                subtitle: "Light vibration on habit check-in";
+                                checked: root.haptics-enabled;
+                                dark-mode: root.dark-mode;
+                                toggled => { root.toggle-haptics(); }
+                            }
+                            Rectangle { height: 1px; background: Theme.border; }
+                            SettingsToggleRow {
+                                title: "Quiet hours";
+                                subtitle: "Silence notifications " + root.quiet-hours-label;
+                                checked: root.quiet-hours-enabled;
+                                dark-mode: root.dark-mode;
+                                toggled => { root.toggle-quiet-hours(); }
+                            }
+                            if root.quiet-hours-enabled : HorizontalLayout {
+                                spacing: 6px;
+                                padding-bottom: 8px;
+                                alignment: start;
+                                Rectangle {
+                                    height: 32px;
+                                    width: qs-m-lbl.preferred-width + 20px;
+                                    border-radius: 16px;
+                                    background: qs-m.pressed ? Theme.selected-bg : Theme.surface-muted;
+                                    border-width: 1px;
+                                    border-color: Theme.border-strong;
+                                    qs-m-lbl := Text { text: "Start −"; color: qs-m.pressed ? Theme.selected-fg : Theme.text-primary; font-size: 11px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
+                                    qs-m := TouchArea { clicked => { root.adjust-quiet-hours(0, -1); } }
+                                }
+                                Rectangle {
+                                    height: 32px;
+                                    width: qs-p-lbl.preferred-width + 20px;
+                                    border-radius: 16px;
+                                    background: qs-p.pressed ? Theme.selected-bg : Theme.surface-muted;
+                                    border-width: 1px;
+                                    border-color: Theme.border-strong;
+                                    qs-p-lbl := Text { text: "Start +"; color: qs-p.pressed ? Theme.selected-fg : Theme.text-primary; font-size: 11px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
+                                    qs-p := TouchArea { clicked => { root.adjust-quiet-hours(0, 1); } }
+                                }
+                                Rectangle {
+                                    height: 32px;
+                                    width: qe-m-lbl.preferred-width + 20px;
+                                    border-radius: 16px;
+                                    background: qe-m.pressed ? Theme.selected-bg : Theme.surface-muted;
+                                    border-width: 1px;
+                                    border-color: Theme.border-strong;
+                                    qe-m-lbl := Text { text: "End −"; color: qe-m.pressed ? Theme.selected-fg : Theme.text-primary; font-size: 11px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
+                                    qe-m := TouchArea { clicked => { root.adjust-quiet-hours(1, -1); } }
+                                }
+                                Rectangle {
+                                    height: 32px;
+                                    width: qe-p-lbl.preferred-width + 20px;
+                                    border-radius: 16px;
+                                    background: qe-p.pressed ? Theme.selected-bg : Theme.surface-muted;
+                                    border-width: 1px;
+                                    border-color: Theme.border-strong;
+                                    qe-p-lbl := Text { text: "End +"; color: qe-p.pressed ? Theme.selected-fg : Theme.text-primary; font-size: 11px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
+                                    qe-p := TouchArea { clicked => { root.adjust-quiet-hours(1, 1); } }
+                                }
+                            }
+                            Rectangle { height: 1px; background: Theme.border; }
+                            SettingsToggleRow {
+                                title: "Daily summary reminder";
+                                subtitle: "Evening check-in at " + root.daily-summary-label;
+                                checked: root.daily-summary-enabled;
+                                dark-mode: root.dark-mode;
+                                toggled => { root.toggle-daily-summary(); }
+                            }
+                            if root.daily-summary-enabled : HorizontalLayout {
+                                spacing: 6px;
+                                padding-bottom: 8px;
+                                alignment: start;
+                                Rectangle {
+                                    height: 32px;
+                                    width: ds-m-lbl.preferred-width + 22px;
+                                    border-radius: 16px;
+                                    background: ds-m.pressed ? Theme.selected-bg : Theme.surface-muted;
+                                    border-width: 1px;
+                                    border-color: Theme.border-strong;
+                                    ds-m-lbl := Text { text: "−1 hr"; color: ds-m.pressed ? Theme.selected-fg : Theme.text-primary; font-size: 11px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
+                                    ds-m := TouchArea { clicked => { root.adjust-summary-hour(-1); } }
+                                }
+                                Rectangle {
+                                    height: 32px;
+                                    width: ds-p-lbl.preferred-width + 22px;
+                                    border-radius: 16px;
+                                    background: ds-p.pressed ? Theme.selected-bg : Theme.surface-muted;
+                                    border-width: 1px;
+                                    border-color: Theme.border-strong;
+                                    ds-p-lbl := Text { text: "+1 hr"; color: ds-p.pressed ? Theme.selected-fg : Theme.text-primary; font-size: 11px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
+                                    ds-p := TouchArea { clicked => { root.adjust-summary-hour(1); } }
+                                }
+                            }
+                        }
+                    }
+
+                    // Data Management Card (safe 2-tap confirm)
+                    Rectangle {
+                        border-radius: Theme.radius-xl;
+                        background: Theme.surface;
+                        border-width: 1px;
+                        border-color: Theme.border;
+
+                        VerticalLayout {
+                            padding: 16px;
+                            spacing: 10px;
+
+                            Text {
+                                text: "DATA";
+                                color: Theme.text-muted;
+                                font-size: 10px;
+                                font-weight: 700;
+                                letter-spacing: 0.8px;
+                            }
+
+                            HorizontalLayout {
+                                spacing: 8px;
+
+                                Rectangle {
+                                    horizontal-stretch: 1;
+                                    height: 42px;
+                                    border-radius: 12px;
+                                    background: Theme.selected-bg;
+                                    border-width: 1px;
+                                    border-color: Theme.selected-border;
+
+                                    Text {
+                                        text: "Export TSV";
+                                        color: Theme.selected-fg;
+                                        font-size: 13px;
+                                        font-weight: 700;
+                                        horizontal-alignment: center;
+                                        vertical-alignment: center;
+                                    }
+                                    TouchArea {
+                                        clicked => { root.export-backup(); }
+                                    }
+                                }
+
+                                Rectangle {
+                                    horizontal-stretch: 1;
+                                    height: 42px;
+                                    border-radius: 12px;
+                                    background: Theme.surface-muted;
+                                    border-width: 1px;
+                                    border-color: Theme.border-strong;
+
+                                    Text {
+                                        text: "Import TSV";
+                                        color: Theme.text-primary;
+                                        font-size: 13px;
+                                        font-weight: 700;
+                                        horizontal-alignment: center;
+                                        vertical-alignment: center;
+                                    }
+                                    TouchArea {
+                                        clicked => { root.import-backup(); }
+                                    }
+                                }
+                            }
+
+                            Rectangle {
+                                height: 42px;
+                                border-radius: 12px;
+                                background: Theme.surface-muted;
+                                border-width: 1px;
+                                border-color: Theme.border-strong;
+
+                                Text {
+                                    text: "Share backup (WhatsApp / Drive / Email)";
+                                    color: Theme.text-primary;
+                                    font-size: 12px;
+                                    font-weight: 700;
+                                    horizontal-alignment: center;
+                                    vertical-alignment: center;
+                                }
+                                TouchArea {
+                                    clicked => { root.share-backup(); }
+                                }
+                            }
+
+                            Text {
+                                text: root.last-backup-label + " · Weekly auto-backup to Downloads/Improved";
+                                color: Theme.text-muted;
+                                font-size: 10px;
+                                font-weight: 500;
+                                horizontal-alignment: center;
+                            }
+
+                            HorizontalLayout {
+                                spacing: 8px;
+
+                                Rectangle {
+                                    horizontal-stretch: 1;
+                                    height: 40px;
+                                    border-radius: 12px;
+                                    background: Theme.surface-muted;
+                                    border-width: 1px;
+                                    border-color: Theme.border;
+
+                                    Text {
+                                        text: "Backup now";
+                                        color: Theme.text-primary;
+                                        font-size: 12px;
+                                        font-weight: 700;
+                                        horizontal-alignment: center;
+                                        vertical-alignment: center;
+                                    }
+                                    TouchArea {
+                                        clicked => { root.backup-now(); }
+                                    }
+                                }
+
+                                Rectangle {
+                                    horizontal-stretch: 1;
+                                    height: 40px;
+                                    border-radius: 12px;
+                                    background: root.confirm-restore-defaults ? #22c55e28 : Theme.surface-muted;
+                                    border-width: 1px;
+                                    border-color: root.confirm-restore-defaults ? Theme.accent-green : Theme.border;
+
+                                    Text {
+                                        text: root.confirm-restore-defaults ? "Tap to restore" : "Restore defaults";
+                                        color: root.confirm-restore-defaults ? Theme.accent-green : Theme.text-primary;
+                                        font-size: 12px;
+                                        font-weight: 700;
+                                        horizontal-alignment: center;
+                                        vertical-alignment: center;
+                                    }
+                                    TouchArea {
+                                        clicked => {
+                                            if root.confirm-restore-defaults {
+                                                root.confirm-restore-defaults = false;
+                                                root.restore-default-habits();
+                                            } else {
+                                                root.confirm-restore-defaults = true;
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            Rectangle {
+                                height: 42px;
+                                border-radius: 12px;
+                                background: root.confirm-reset-today ? #f59e0b30 : Theme.surface-muted;
+                                border-width: root.confirm-reset-today ? 1px : 0px;
+                                border-color: Theme.accent-amber;
+
+                                Text {
+                                    text: root.confirm-reset-today ? "Tap again to reset today" : "Reset today's progress";
+                                    color: root.confirm-reset-today ? #fbbf24 : Theme.text-primary;
+                                    font-size: 13px;
+                                    font-weight: 700;
+                                    horizontal-alignment: center;
+                                    vertical-alignment: center;
+                                }
+                                TouchArea {
+                                    clicked => {
+                                        if root.confirm-reset-today {
+                                            root.confirm-reset-today = false;
+                                            root.reset-today();
+                                        } else {
+                                            root.confirm-reset-today = true;
+                                            root.confirm-purge-history = false;
+                                            root.confirm-clear-all = false;
+                                        }
+                                    }
+                                }
+                            }
+
+                            Rectangle {
+                                height: 42px;
+                                border-radius: 12px;
+                                background: root.confirm-purge-history ? #f59e0b30 : Theme.surface-muted;
+                                border-width: root.confirm-purge-history ? 1px : 0px;
+                                border-color: Theme.accent-amber;
+
+                                Text {
+                                    text: root.confirm-purge-history ? "Tap again to wipe ALL history" : "Purge history (keep habits)";
+                                    color: root.confirm-purge-history ? #fbbf24 : Theme.text-primary;
+                                    font-size: 13px;
+                                    font-weight: 700;
+                                    horizontal-alignment: center;
+                                    vertical-alignment: center;
+                                }
+                                TouchArea {
+                                    clicked => {
+                                        if root.confirm-purge-history {
+                                            root.confirm-purge-history = false;
+                                            root.purge-history();
+                                        } else {
+                                            root.confirm-purge-history = true;
+                                            root.confirm-reset-today = false;
+                                            root.confirm-clear-all = false;
+                                        }
+                                    }
+                                }
+                            }
+
+                            Rectangle {
+                                height: 42px;
+                                border-radius: 12px;
+                                background: root.confirm-clear-all ? #ef444438 : #ef444418;
+                                border-width: 1px;
+                                border-color: #ef444460;
+
+                                Text {
+                                    text: root.confirm-clear-all ? "Tap again to clear ALL data" : "Clear all habits & history";
+                                    color: #f87171;
+                                    font-size: 13px;
+                                    font-weight: 700;
+                                    horizontal-alignment: center;
+                                    vertical-alignment: center;
+                                }
+                                TouchArea {
+                                    clicked => {
+                                        if root.confirm-clear-all {
+                                            root.confirm-clear-all = false;
+                                            root.clear-all-data();
+                                        } else {
+                                            root.confirm-clear-all = true;
+                                            root.confirm-reset-today = false;
+                                            root.confirm-purge-history = false;
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // About Card
+                    Rectangle {
+                        border-radius: Theme.radius-xl;
+                        background: Theme.surface;
+                        border-width: 1px;
+                        border-color: Theme.border;
+
+                        VerticalLayout {
+                            padding: 16px;
+                            spacing: 6px;
+
+                            Text {
+                                text: "ABOUT";
+                                color: Theme.text-muted;
+                                font-size: 10px;
+                                font-weight: 700;
+                                letter-spacing: 0.8px;
+                            }
+                            Text {
+                                text: "Improved  ·  v1.0 beta";
+                                color: Theme.text-primary;
+                                font-size: 14px;
+                                font-weight: 700;
+                            }
+                            Text {
+                                text: "com.app.improved  ·  " + root.total-count + " habits  ·  " + root.total-checkins + " check-ins";
+                                color: Theme.text-muted;
+                                font-size: 11px;
+                                font-weight: 500;
+                            }
+                            Rectangle {
+                                height: 28px;
+                                border-radius: 10px;
+                                background: #22c55e1a;
+                                border-width: 1px;
+                                border-color: #22c55e44;
+
+                                Text {
+                                    text: "100% offline  ·  Zero ads  ·  Zero tracking";
+                                    color: Theme.accent-green;
+                                    font-size: 10px;
+                                    font-weight: 700;
+                                    horizontal-alignment: center;
+                                    vertical-alignment: center;
+                                }
+                            }
+
+                            HorizontalLayout {
+                                spacing: 8px;
+
+                                Rectangle {
+                                    horizontal-stretch: 1;
+                                    height: 36px;
+                                    border-radius: 11px;
+                                    background: Theme.surface-muted;
+                                    border-width: 1px;
+                                    border-color: Theme.border;
+
+                                    Text {
+                                        text: "Privacy Policy";
+                                        color: Theme.text-primary;
+                                        font-size: 11px;
+                                        font-weight: 700;
+                                        horizontal-alignment: center;
+                                        vertical-alignment: center;
+                                    }
+                                    TouchArea {
+                                        clicked => { root.show-privacy-modal = true; }
+                                    }
+                                }
+
+                                Rectangle {
+                                    horizontal-stretch: 1;
+                                    height: 36px;
+                                    border-radius: 11px;
+                                    background: Theme.surface-muted;
+                                    border-width: 1px;
+                                    border-color: Theme.border;
+
+                                    Text {
+                                        text: "Licenses & Credits";
+                                        color: Theme.text-primary;
+                                        font-size: 11px;
+                                        font-weight: 700;
+                                        horizontal-alignment: center;
+                                        vertical-alignment: center;
+                                    }
+                                    TouchArea {
+                                        clicked => { root.show-licenses-modal = true; }
+                                    }
+                                }
+                            }
+
+                            Rectangle { height: 1px; background: Theme.border; }
+
+                            HorizontalLayout {
+                                alignment: center;
+                                spacing: 5px;
+
+                                Text {
+                                    text: "Developed by Deepak with";
+                                    color: Theme.text-secondary;
+                                    font-size: 11px;
+                                    font-weight: 600;
+                                    vertical-alignment: center;
+                                }
+
+                                Rectangle {
+                                    width: 18px;
+                                    height: 18px;
+
+                                    Path {
+                                        width: root.heart-beat ? 16px : 12px;
+                                        height: root.heart-beat ? 16px : 12px;
+                                        x: (parent.width - self.width) / 2;
+                                        y: (parent.height - self.height) / 2;
+                                        viewbox-x: 0;
+                                        viewbox-y: 0;
+                                        viewbox-width: 24;
+                                        viewbox-height: 24;
+                                        commands: "M 12 21.35 L 10.55 20.03 C 5.4 15.36 2 12.28 2 8.5 C 2 5.42 4.42 3 7.5 3 C 9.24 3 10.91 3.81 12 5.09 C 13.09 3.81 14.76 3 16.5 3 C 19.58 3 22 5.42 22 8.5 C 22 12.28 18.6 15.36 13.45 20.04 L 12 21.35 Z";
+                                        fill: root.heart-beat ? #ef4444 : #f43f5e;
+
+                                        animate width { duration: 320ms; easing: cubic-bezier(0.22, 1, 0.36, 1); }
+                                        animate height { duration: 320ms; easing: cubic-bezier(0.22, 1, 0.36, 1); }
+                                        animate fill { duration: 320ms; easing: cubic-bezier(0.22, 1, 0.36, 1); }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // REDESIGNED STATS TAB — Hero Half-Ring + Daily Bar Graph + Mood History + Borderless Calendar
+            if root.show-stats && !root.show-settings : ScrollView {
+                width: 100%;
+                height: 100%;
+                vertical-scrollbar-policy: always-off;
+                horizontal-scrollbar-policy: always-off;
+                scrolled => {
+                    if self.content-y > -12px {
+                        root.nav-hidden = false;
+                    } else if self.content-y < root.last-stats-y - 8px {
+                        root.nav-hidden = true;
+                    } else if self.content-y > root.last-stats-y + 8px {
+                        root.nav-hidden = false;
+                    }
+                    root.last-stats-y = self.content-y;
+                }
+
+                VerticalLayout {
+                    width: parent.visible-width;
+                    spacing: 12px;
+                    padding-bottom: 120px;
+                    alignment: start;
+
+                    // Unified Hero Card: Large Green Half-Ring + Hairline + 3 Inline KPIs
+                    Rectangle {
+                        border-radius: 24px;
+                        background: root.dark-mode ? #151519 : #ffffff;
+                        border-width: 1px;
+                        border-color: root.dark-mode ? #24242a : #e4e4e7;
+
+                        VerticalLayout {
+                            padding-top: 16px;
+                            padding-bottom: 14px;
+                            padding-left: 16px;
+                            padding-right: 16px;
+                            spacing: 12px;
+
+                            HorizontalLayout {
+                                alignment: center;
+
+                                Rectangle {
+                                    width: 280px;
+                                    height: 152px;
+                                    background: transparent;
+
+                                    Path {
+                                        x: 0; y: 0;
+                                        width: 280px; height: 152px;
+                                        viewbox-x: 0; viewbox-y: 0;
+                                        viewbox-width: 280; viewbox-height: 156;
+                                        commands: "M 30 136 A 110 110 0 0 1 250 136";
+                                        stroke: root.dark-mode ? #27272a : #e4e4e7;
+                                        stroke-width: 18px;
+                                        stroke-line-cap: round;
+                                        fill: transparent;
+                                    }
+
+                                    Path {
+                                        x: 0; y: 0;
+                                        width: 280px; height: 152px;
+                                        viewbox-x: 0; viewbox-y: 0;
+                                        viewbox-width: 280; viewbox-height: 156;
+                                        commands: root.ring-path;
+                                        stroke: #22c55e;
+                                        stroke-width: 18px;
+                                        stroke-line-cap: round;
+                                        fill: transparent;
+                                    }
+
+                                    Text {
+                                        x: 0; y: 74px;
+                                        width: 280px;
+                                        text: root.today-percent + "%";
+                                        color: root.dark-mode ? #fafafa : #09090b;
+                                        font-size: 38px;
+                                        font-weight: 800;
+                                        horizontal-alignment: center;
+                                    }
+                                }
+                            }
+
+                            VerticalLayout {
+                                spacing: 2px;
+                                alignment: center;
+                                Text {
+                                    text: "Today's progress";
+                                    color: root.dark-mode ? #fafafa : #09090b;
+                                    font-size: 16px;
+                                    font-weight: 700;
+                                    horizontal-alignment: center;
+                                }
+                                Text {
+                                    text: root.total-count == 0
+                                        ? "No habits added yet"
+                                        : root.completed-count + " completed  ·  " + (root.total-count - root.completed-count) + " pending";
+                                    color: #71717a;
+                                    font-size: 12px;
+                                    font-weight: 500;
+                                    horizontal-alignment: center;
+                                }
+                            }
+
+                            Rectangle {
+                                height: 1px;
+                                background: root.dark-mode ? #24242a : #e4e4e7;
+                            }
+
+                            HorizontalLayout {
+                                spacing: 4px;
+
+                                VerticalLayout {
+                                    horizontal-stretch: 1;
+                                    spacing: 2px;
+                                    Text {
+                                        text: root.current-streak + "d";
+                                        color: Theme.accent-green;
+                                        font-size: 18px;
+                                        font-weight: 800;
+                                        horizontal-alignment: center;
+                                    }
+                                    Text {
+                                        text: "CURRENT";
+                                        color: #71717a;
+                                        font-size: 8px;
+                                        font-weight: 700;
+                                        letter-spacing: 0.6px;
+                                        horizontal-alignment: center;
+                                    }
+                                }
+
+                                Rectangle { width: 1px; height: 32px; background: root.dark-mode ? #24242a : #e4e4e7; }
+
+                                VerticalLayout {
+                                    horizontal-stretch: 1;
+                                    spacing: 2px;
+                                    Text {
+                                        text: root.best-streak + "d";
+                                        color: root.dark-mode ? #fafafa : #09090b;
+                                        font-size: 18px;
+                                        font-weight: 800;
+                                        horizontal-alignment: center;
+                                    }
+                                    Text {
+                                        text: "BEST";
+                                        color: #71717a;
+                                        font-size: 8px;
+                                        font-weight: 700;
+                                        letter-spacing: 0.6px;
+                                        horizontal-alignment: center;
+                                    }
+                                }
+
+                                Rectangle { width: 1px; height: 32px; background: root.dark-mode ? #24242a : #e4e4e7; }
+
+                                VerticalLayout {
+                                    horizontal-stretch: 1;
+                                    spacing: 2px;
+                                    Text {
+                                        text: root.total-checkins + "";
+                                        color: root.dark-mode ? #fafafa : #09090b;
+                                        font-size: 18px;
+                                        font-weight: 800;
+                                        horizontal-alignment: center;
+                                    }
+                                    Text {
+                                        text: "CHECK-INS";
+                                        color: #71717a;
+                                        font-size: 8px;
+                                        font-weight: 700;
+                                        letter-spacing: 0.6px;
+                                        horizontal-alignment: center;
+                                    }
+                                }
+
+                                Rectangle { width: 1px; height: 32px; background: root.dark-mode ? #24242a : #e4e4e7; }
+
+                                VerticalLayout {
+                                    horizontal-stretch: 1;
+                                    spacing: 2px;
+                                    Text {
+                                        text: root.month-rate + "%";
+                                        color: root.dark-mode ? #fafafa : #09090b;
+                                        font-size: 18px;
+                                        font-weight: 800;
+                                        horizontal-alignment: center;
+                                    }
+                                    Text {
+                                        text: "MONTH";
+                                        color: #71717a;
+                                        font-size: 8px;
+                                        font-weight: 700;
+                                        letter-spacing: 0.6px;
+                                        horizontal-alignment: center;
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Daily 7D / 14D Tappable Bar Graph Card
+                    if root.weekly-bars.length > 0 : Rectangle {
+                        border-radius: 24px;
+                        background: root.dark-mode ? #151519 : #ffffff;
+                        border-width: 1px;
+                        border-color: root.dark-mode ? #24242a : #e4e4e7;
+
+                        VerticalLayout {
+                            padding: 16px;
+                            spacing: 12px;
+
+                            HorizontalLayout {
+                                alignment: space-between;
+                                Text {
+                                    text: "Daily graph";
+                                    color: root.dark-mode ? #fafafa : #09090b;
+                                    font-size: 15px;
+                                    font-weight: 700;
+                                    vertical-alignment: center;
+                                }
+                                Rectangle {
+                                    height: 28px;
+                                    width: 156px;
+                                    border-radius: 14px;
+                                    background: root.dark-mode ? #202026 : #f4f4f5;
+
+                                    HorizontalLayout {
+                                        padding: 3px;
+                                        spacing: 2px;
+                                        Rectangle {
+                                            horizontal-stretch: 1;
+                                            border-radius: 11px;
+                                            background: root.graph-days == 7 ? Theme.selected-bg : transparent;
+                                            border-width: root.graph-days == 7 ? 1px : 0px;
+                                            border-color: Theme.selected-border;
+                                            Text {
+                                                text: "7D";
+                                                color: root.graph-days == 7 ? Theme.selected-fg : #71717a;
+                                                font-size: 10px; font-weight: 700;
+                                                horizontal-alignment: center; vertical-alignment: center;
+                                            }
+                                            TouchArea { clicked => { root.set-graph-days(7); } }
+                                        }
+                                        Rectangle {
+                                            horizontal-stretch: 1;
+                                            border-radius: 11px;
+                                            background: root.graph-days == 14 ? Theme.selected-bg : transparent;
+                                            border-width: root.graph-days == 14 ? 1px : 0px;
+                                            border-color: Theme.selected-border;
+                                            Text {
+                                                text: "14D";
+                                                color: root.graph-days == 14 ? Theme.selected-fg : #71717a;
+                                                font-size: 10px; font-weight: 700;
+                                                horizontal-alignment: center; vertical-alignment: center;
+                                            }
+                                            TouchArea { clicked => { root.set-graph-days(14); } }
+                                        }
+                                        Rectangle {
+                                            horizontal-stretch: 1;
+                                            border-radius: 11px;
+                                            background: root.graph-days == 30 ? Theme.selected-bg : transparent;
+                                            border-width: root.graph-days == 30 ? 1px : 0px;
+                                            border-color: Theme.selected-border;
+                                            Text {
+                                                text: "30D";
+                                                color: root.graph-days == 30 ? Theme.selected-fg : #71717a;
+                                                font-size: 10px; font-weight: 700;
+                                                horizontal-alignment: center; vertical-alignment: center;
+                                            }
+                                            TouchArea { clicked => { root.set-graph-days(30); } }
+                                        }
+                                        Rectangle {
+                                            horizontal-stretch: 1;
+                                            border-radius: 11px;
+                                            background: root.graph-days == 0 ? Theme.selected-bg : transparent;
+                                            border-width: root.graph-days == 0 ? 1px : 0px;
+                                            border-color: Theme.selected-border;
+                                            Text {
+                                                text: "All";
+                                                color: root.graph-days == 0 ? Theme.selected-fg : #71717a;
+                                                font-size: 10px; font-weight: 700;
+                                                horizontal-alignment: center; vertical-alignment: center;
+                                            }
+                                            TouchArea { clicked => { root.set-graph-days(0); } }
+                                        }
+                                    }
+                                }
+                            }
+
+                            HorizontalLayout {
+                                spacing: root.graph-days == 7 ? 8px : (root.graph-days == 14 ? 4px : 2px);
+                                height: 108px;
+
+                                for bar in root.weekly-bars : Rectangle {
+                                    horizontal-stretch: 1;
+                                    background: transparent;
+
+                                    VerticalLayout {
+                                        spacing: 5px;
+                                        alignment: end;
+
+                                        if root.graph-days == 7 : Text {
+                                            text: bar.percent + "%";
+                                            color: bar.is-today
+                                                ? (root.dark-mode ? #fafafa : #09090b)
+                                                : #71717a;
+                                            font-size: 9px;
+                                            font-weight: 700;
+                                            horizontal-alignment: center;
+                                        }
+
+                                        Rectangle {
+                                            height: root.graph-days == 14 ? 76px : 64px;
+                                            border-radius: root.graph-days == 14 ? 5px : 8px;
+                                            background: root.dark-mode ? #202026 : #f4f4f5;
+                                            clip: true;
+
+                                            Rectangle {
+                                                x: 0;
+                                                y: parent.height - (parent.height * bar.percent / 100);
+                                                width: parent.width;
+                                                height: bar.percent == 0 ? 4px : (parent.height * bar.percent / 100);
+                                                border-radius: root.graph-days == 14 ? 5px : 8px;
+                                                background: bar.level == 3 ? #22c55e
+                                                    : bar.level == 2 ? #f59e0b
+                                                    : bar.level == 1 ? #ef4444
+                                                    : (root.dark-mode ? #2e2e35 : #d4d4d8);
+
+                                                animate height { duration: 300ms; easing: cubic-bezier(0.22, 1, 0.36, 1); }
+                                                animate y { duration: 300ms; easing: cubic-bezier(0.22, 1, 0.36, 1); }
+                                                animate background { duration: 220ms; }
+                                            }
+                                        }
+
+                                        Text {
+                                            text: bar.label;
+                                            color: bar.is-today
+                                                ? (root.dark-mode ? #fafafa : #09090b)
+                                                : #71717a;
+                                            font-size: root.graph-days == 14 ? 9px : 11px;
+                                            font-weight: bar.is-today ? 800 : 600;
+                                            horizontal-alignment: center;
+                                        }
+                                    }
+
+                                    TouchArea {
+                                        clicked => {
+                                            root.selected-bar-label = bar.date-str + "  ·  " + bar.done-count + " / " + bar.due-count + " completed (" + bar.percent + "%)";
+                                        }
+                                    }
+                                }
+                            }
+
+                            if root.selected-bar-label != "" : Rectangle {
+                                height: 28px;
+                                border-radius: 9px;
+                                background: root.dark-mode ? #202026 : #f4f4f5;
+
+                                Text {
+                                    text: root.selected-bar-label;
+                                    color: root.dark-mode ? #d4d4d8 : #27272a;
+                                    font-size: 11px;
+                                    font-weight: 600;
+                                    horizontal-alignment: center;
+                                    vertical-alignment: center;
+                                }
+                            }
+                        }
+                    }
+
+                    // Mood History Graph Card (Low / Okay / Good / Great)
+                    if root.mood-bars.length > 0 : Rectangle {
+                        border-radius: Theme.radius-xl;
+                        background: Theme.surface;
+                        border-width: 1px;
+                        border-color: Theme.border;
+
+                        VerticalLayout {
+                            padding: 16px;
+                            spacing: 12px;
+
+                            HorizontalLayout {
+                                alignment: space-between;
+                                Text {
+                                    text: "Mood history";
+                                    color: Theme.text-primary;
+                                    font-size: 15px;
+                                    font-weight: 700;
+                                    vertical-alignment: center;
+                                }
+                                Text {
+                                    text: root.avg-mood-label;
+                                    color: Theme.text-muted;
+                                    font-size: 11px;
+                                    font-weight: 700;
+                                    vertical-alignment: center;
+                                }
+                            }
+
+                            HorizontalLayout {
+                                spacing: root.graph-days == 7 ? 8px : (root.graph-days == 14 ? 4px : 2px);
+                                height: 92px;
+
+                                for mb in root.mood-bars : Rectangle {
+                                    horizontal-stretch: 1;
+                                    background: transparent;
+
+                                    VerticalLayout {
+                                        spacing: 5px;
+                                        alignment: end;
+
+                                        Rectangle {
+                                            height: 64px;
+                                            border-radius: root.graph-days == 7 ? 8px : 5px;
+                                            background: Theme.surface-muted;
+                                            clip: true;
+
+                                            Rectangle {
+                                                x: 0;
+                                                y: parent.height - (parent.height * mb.percent / 100);
+                                                width: parent.width;
+                                                height: mb.mood == 0 ? 3px : (parent.height * mb.percent / 100);
+                                                border-radius: root.graph-days == 7 ? 8px : 5px;
+                                                background: mb.mood == 4 ? #22c55e
+                                                    : mb.mood == 3 ? #38bdf8
+                                                    : mb.mood == 2 ? #f59e0b
+                                                    : mb.mood == 1 ? #ef4444
+                                                    : (root.dark-mode ? #2e2e35 : #d4d4d8);
+
+                                                animate height { duration: 280ms; easing: cubic-bezier(0.22, 1, 0.36, 1); }
+                                                animate y { duration: 280ms; easing: cubic-bezier(0.22, 1, 0.36, 1); }
+                                            }
+                                        }
+
+                                        Text {
+                                            text: mb.label;
+                                            color: mb.is-today ? Theme.text-primary : Theme.text-muted;
+                                            font-size: root.graph-days == 7 ? 11px : 9px;
+                                            font-weight: mb.is-today ? 800 : 600;
+                                            horizontal-alignment: center;
+                                        }
+                                    }
+
+                                    TouchArea {
+                                        clicked => {
+                                            root.selected-mood-label = mb.mood == 0
+                                                ? mb.date-str + "  ·  No mood logged"
+                                                : mb.date-str + "  ·  " + mb.mood-label + (mb.note != "" ? "  ·  " + mb.note : "");
+                                        }
+                                    }
+                                }
+                            }
+
+                            HorizontalLayout {
+                                spacing: 10px;
+                                alignment: center;
+                                HorizontalLayout { spacing: 4px; alignment: center; Rectangle { width: 8px; height: 8px; border-radius: 3px; background: #22c55e; } Text { text: "Great"; color: Theme.text-muted; font-size: 9px; font-weight: 600; } }
+                                HorizontalLayout { spacing: 4px; alignment: center; Rectangle { width: 8px; height: 8px; border-radius: 3px; background: #38bdf8; } Text { text: "Good"; color: Theme.text-muted; font-size: 9px; font-weight: 600; } }
+                                HorizontalLayout { spacing: 4px; alignment: center; Rectangle { width: 8px; height: 8px; border-radius: 3px; background: #f59e0b; } Text { text: "Okay"; color: Theme.text-muted; font-size: 9px; font-weight: 600; } }
+                                HorizontalLayout { spacing: 4px; alignment: center; Rectangle { width: 8px; height: 8px; border-radius: 3px; background: #ef4444; } Text { text: "Low"; color: Theme.text-muted; font-size: 9px; font-weight: 600; } }
+                            }
+
+                            if root.selected-mood-label != "" : Rectangle {
+                                height: 28px;
+                                border-radius: 9px;
+                                background: Theme.surface-muted;
+
+                                Text {
+                                    text: root.selected-mood-label;
+                                    color: Theme.text-secondary;
+                                    font-size: 11px;
+                                    font-weight: 600;
+                                    horizontal-alignment: center;
+                                    vertical-alignment: center;
+                                    overflow: elide;
+                                }
+                            }
+                        }
+                    }
+
+                    // Sleek Borderless Soft-Tinted Monthly Calendar Card
+                    if root.heatmap.length == 42 : Rectangle {
+                        border-radius: 24px;
+                        background: root.dark-mode ? #151519 : #ffffff;
+                        border-width: 1px;
+                        border-color: root.dark-mode ? #24242a : #e4e4e7;
+
+                        VerticalLayout {
+                            padding: 14px;
+                            spacing: 9px;
+
+                            HorizontalLayout {
+                                alignment: space-between;
+                                spacing: 8px;
+
+                                Rectangle {
+                                    width: 32px; height: 32px; border-radius: 10px;
+                                    background: root.dark-mode ? #202026 : #f4f4f5;
+                                    Text { text: "‹"; color: root.dark-mode ? #fafafa : #09090b; font-size: 19px; font-weight: 600; horizontal-alignment: center; vertical-alignment: center; }
+                                    TouchArea { clicked => { root.prev-month(); } }
+                                }
+
+                                Text {
+                                    text: root.calendar-month-label;
+                                    color: root.dark-mode ? #fafafa : #09090b;
+                                    font-size: 15px;
+                                    font-weight: 700;
+                                    horizontal-alignment: center;
+                                    vertical-alignment: center;
+                                }
+
+                                Rectangle {
+                                    width: 32px; height: 32px; border-radius: 10px;
+                                    background: root.dark-mode ? #202026 : #f4f4f5;
+                                    Text { text: "›"; color: root.dark-mode ? #fafafa : #09090b; font-size: 19px; font-weight: 600; horizontal-alignment: center; vertical-alignment: center; }
+                                    TouchArea { clicked => { root.next-month(); } }
+                                }
+                            }
+
+                            HorizontalLayout {
+                                spacing: 5px;
+                                Text { text: root.week-start-sun ? "S" : "M"; horizontal-stretch: 1; color: Theme.text-muted; font-size: 10px; font-weight: 700; horizontal-alignment: center; }
+                                Text { text: root.week-start-sun ? "M" : "T"; horizontal-stretch: 1; color: Theme.text-muted; font-size: 10px; font-weight: 700; horizontal-alignment: center; }
+                                Text { text: root.week-start-sun ? "T" : "W"; horizontal-stretch: 1; color: Theme.text-muted; font-size: 10px; font-weight: 700; horizontal-alignment: center; }
+                                Text { text: root.week-start-sun ? "W" : "T"; horizontal-stretch: 1; color: Theme.text-muted; font-size: 10px; font-weight: 700; horizontal-alignment: center; }
+                                Text { text: root.week-start-sun ? "T" : "F"; horizontal-stretch: 1; color: Theme.text-muted; font-size: 10px; font-weight: 700; horizontal-alignment: center; }
+                                Text { text: root.week-start-sun ? "F" : "S"; horizontal-stretch: 1; color: Theme.text-muted; font-size: 10px; font-weight: 700; horizontal-alignment: center; }
+                                Text { text: root.week-start-sun ? "S" : "S"; horizontal-stretch: 1; color: Theme.text-muted; font-size: 10px; font-weight: 700; horizontal-alignment: center; }
+                            }
+
+                            for r in 6 : HorizontalLayout {
+                                spacing: 5px;
+                                for c in 7 : HeatTile {
+                                    height: 34px;
+                                    cell: root.heatmap[r * 7 + c];
+                                    dark-mode: root.dark-mode;
+                                    clicked => { root.select-calendar-date(root.heatmap[r * 7 + c].date-str); }
+                                }
+                            }
+
+                            VerticalLayout {
+                                spacing: 6px;
+                                padding-top: 2px;
+
+                                HorizontalLayout {
+                                    spacing: 10px;
+                                    alignment: center;
+                                    HorizontalLayout {
+                                        spacing: 4px; alignment: center;
+                                        Rectangle { width: 9px; height: 9px; border-radius: 3px; background: root.dark-mode ? #1c1c20 : #e4e4e7; }
+                                        Text { text: "No data"; color: #71717a; font-size: 9px; font-weight: 600; vertical-alignment: center; }
+                                    }
+                                    HorizontalLayout {
+                                        spacing: 4px; alignment: center;
+                                        Rectangle { width: 9px; height: 9px; border-radius: 3px; background: #ef444426; }
+                                        Text { text: "0%"; color: #71717a; font-size: 9px; font-weight: 600; vertical-alignment: center; }
+                                    }
+                                    HorizontalLayout {
+                                        spacing: 4px; alignment: center;
+                                        Rectangle { width: 9px; height: 9px; border-radius: 3px; background: #22c55e28; }
+                                        Text { text: "<50%"; color: #71717a; font-size: 9px; font-weight: 600; vertical-alignment: center; }
+                                    }
+                                    HorizontalLayout {
+                                        spacing: 4px; alignment: center;
+                                        Rectangle { width: 9px; height: 9px; border-radius: 3px; background: #22c55e52; }
+                                        Text { text: "50-79%"; color: #71717a; font-size: 9px; font-weight: 600; vertical-alignment: center; }
+                                    }
+                                    HorizontalLayout {
+                                        spacing: 4px; alignment: center;
+                                        Rectangle { width: 9px; height: 9px; border-radius: 3px; background: #22c55e8a; }
+                                        Text { text: "80%+"; color: #71717a; font-size: 9px; font-weight: 600; vertical-alignment: center; }
+                                    }
+                                }
+
+                                Text {
+                                    text: root.selected-day-label;
+                                    color: root.dark-mode ? #d4d4d8 : #27272a;
+                                    font-size: 10px;
+                                    font-weight: 700;
+                                    horizontal-alignment: center;
+                                    overflow: elide;
+                                }
+                            }
+
+                            // Selected Calendar Day habits list
+                            if root.selected-cal-date != "" && root.cal-day-habits.length > 0 : VerticalLayout {
+                                spacing: 5px;
+                                padding-top: 4px;
+
+                                for dh in root.cal-day-habits : HorizontalLayout {
+                                    spacing: 8px;
+                                    Rectangle {
+                                        width: 8px;
+                                        height: 8px;
+                                        border-radius: 4px;
+                                        y: 4px;
+                                        background: Theme.icon-color(dh.icon-id);
+                                    }
+                                    Text {
+                                        horizontal-stretch: 1;
+                                        text: dh.title;
+                                        color: dh.completed ? Theme.text-primary : Theme.text-muted;
+                                        font-size: 12px;
+                                        font-weight: dh.completed ? 600 : 500;
+                                        overflow: elide;
+                                        vertical-alignment: center;
+                                    }
+                                    Text {
+                                        text: dh.status;
+                                        color: dh.completed ? Theme.accent-green : Theme.text-muted;
+                                        font-size: 11px;
+                                        font-weight: 700;
+                                        vertical-alignment: center;
+                                    }
+                                }
+                            }
+
+                            // Retroactive check-in jump button
+                            if root.selected-cal-date != "" : Rectangle {
+                                height: 36px;
+                                border-radius: 11px;
+                                background: root.dark-mode ? #202026 : #f4f4f5;
+
+                                Text {
+                                    text: "Edit habits for " + root.selected-cal-date + "  ›";
+                                    color: root.dark-mode ? #fafafa : #09090b;
+                                    font-size: 12px;
+                                    font-weight: 700;
+                                    horizontal-alignment: center;
+                                    vertical-alignment: center;
+                                }
+
+                                TouchArea {
+                                    clicked => { root.open-calendar-date(root.selected-cal-date); }
+                                }
+                            }
+                        }
+                    }
+
+                    // Insights Card: Best Day, Most Consistent, Weakest Habit
+                    Rectangle {
+                        border-radius: 24px;
+                        background: Theme.surface;
+                        border-width: 1px;
+                        border-color: Theme.border;
+
+                        VerticalLayout {
+                            padding: 16px;
+                            spacing: 10px;
+
+                            Text {
+                                text: "Insights";
+                                color: Theme.text-primary;
+                                font-size: 15px;
+                                font-weight: 700;
+                            }
+
+                            HorizontalLayout {
+                                spacing: 8px;
+                                Text {
+                                    text: "Best day";
+                                    color: Theme.text-muted;
+                                    font-size: 12px;
+                                    font-weight: 600;
+                                    width: 110px;
+                                }
+                                Text {
+                                    horizontal-stretch: 1;
+                                    text: root.insight-best-day;
+                                    color: Theme.accent-green;
+                                    font-size: 12px;
+                                    font-weight: 700;
+                                    horizontal-alignment: right;
+                                    overflow: elide;
+                                }
+                            }
+
+                            Rectangle { height: 1px; background: Theme.border; }
+
+                            HorizontalLayout {
+                                spacing: 8px;
+                                Text {
+                                    text: "Most consistent";
+                                    color: Theme.text-muted;
+                                    font-size: 12px;
+                                    font-weight: 600;
+                                    width: 110px;
+                                }
+                                Text {
+                                    horizontal-stretch: 1;
+                                    text: root.insight-consistent;
+                                    color: Theme.text-primary;
+                                    font-size: 12px;
+                                    font-weight: 700;
+                                    horizontal-alignment: right;
+                                    overflow: elide;
+                                }
+                            }
+
+                            Rectangle { height: 1px; background: Theme.border; }
+
+                            HorizontalLayout {
+                                spacing: 8px;
+                                Text {
+                                    text: "Needs focus";
+                                    color: Theme.text-muted;
+                                    font-size: 12px;
+                                    font-weight: 600;
+                                    width: 110px;
+                                }
+                                Text {
+                                    horizontal-stretch: 1;
+                                    text: root.insight-weakest;
+                                    color: Theme.accent-amber;
+                                    font-size: 12px;
+                                    font-weight: 700;
+                                    horizontal-alignment: right;
+                                    overflow: elide;
+                                }
+                            }
+                        }
+                    }
+
+                    // Per-Habit Breakdown Card (rate + progress bar + streak)
+                    if root.habit-stats.length > 0 : Rectangle {
+                        border-radius: 24px;
+                        background: Theme.surface;
+                        border-width: 1px;
+                        border-color: Theme.border;
+
+                        VerticalLayout {
+                            padding: 16px;
+                            spacing: 12px;
+
+                            HorizontalLayout {
+                                alignment: space-between;
+                                Text {
+                                    text: "Per-habit breakdown";
+                                    color: Theme.text-primary;
+                                    font-size: 15px;
+                                    font-weight: 700;
+                                }
+                                Text {
+                                    text: root.graph-days == 0 ? "All time" : root.graph-days + "D";
+                                    color: Theme.text-muted;
+                                    font-size: 11px;
+                                    font-weight: 700;
+                                    vertical-alignment: center;
+                                }
+                            }
+
+                            for hs[idx] in root.habit-stats : VerticalLayout {
+                                spacing: 7px;
+
+                                property <color> bar-col: hs.rate >= 80 ? #22c55e
+                                    : hs.rate >= 50 ? #f59e0b
+                                    : #ef4444;
+
+                                if idx > 0 : Rectangle {
+                                    height: 1px;
+                                    background: Theme.border;
+                                }
+
+                                HorizontalLayout {
+                                    spacing: 10px;
+                                    alignment: space-between;
+
+                                    VerticalLayout {
+                                        horizontal-stretch: 1;
+                                        spacing: 2px;
+
+                                        Text {
+                                            text: hs.title;
+                                            color: Theme.text-primary;
+                                            font-size: 13px;
+                                            font-weight: 600;
+                                            horizontal-alignment: left;
+                                            overflow: elide;
+                                        }
+
+                                        Text {
+                                            text: "7d avg " + hs.rolling-7 + "%  ·  " + hs.streak + "d streak";
+                                            color: Theme.text-muted;
+                                            font-size: 10px;
+                                            font-weight: 500;
+                                            horizontal-alignment: left;
+                                        }
+                                    }
+
+                                    Text {
+                                        text: hs.rate + "%";
+                                        color: bar-col;
+                                        font-size: 15px;
+                                        font-weight: 700;
+                                        vertical-alignment: center;
+                                    }
+                                }
+
+                                Rectangle {
+                                    height: 8px;
+                                    border-radius: 4px;
+                                    background: Theme.surface-muted;
+                                    clip: true;
+
+                                    Rectangle {
+                                        x: 0;
+                                        y: 0;
+                                        width: parent.width * hs.rate / 100;
+                                        height: parent.height;
+                                        border-radius: 4px;
+                                        background: bar-col.with-alpha(0.82);
+
+                                        animate width { duration: 300ms; easing: cubic-bezier(0.22, 1, 0.36, 1); }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Year in Review Summary Card (with Streak Freeze badge & Share Report button)
+                    Rectangle {
+                        border-radius: Theme.radius-xl;
+                        background: Theme.surface;
+                        border-width: 1px;
+                        border-color: Theme.border;
+
+                        VerticalLayout {
+                            padding: 16px;
+                            spacing: 12px;
+
+                            HorizontalLayout {
+                                alignment: space-between;
+                                Text {
+                                    text: root.year-label;
+                                    color: Theme.text-primary;
+                                    font-size: 15px;
+                                    font-weight: 700;
+                                    vertical-alignment: center;
+                                }
+                                Text {
+                                    text: "1 freeze/mo";
+                                    color: #38bdf8;
+                                    font-size: 10px;
+                                    font-weight: 700;
+                                    vertical-alignment: center;
+                                }
+                            }
+
+                            HorizontalLayout {
+                                spacing: 8px;
+
+                                Rectangle {
+                                    horizontal-stretch: 1;
+                                    height: 54px;
+                                    border-radius: 12px;
+                                    background: Theme.surface-muted;
+                                    VerticalLayout {
+                                        alignment: center;
+                                        spacing: 2px;
+                                        Text { text: root.year-checkins + ""; color: Theme.text-primary; font-size: 16px; font-weight: 800; horizontal-alignment: center; }
+                                        Text { text: "CHECK-INS"; color: Theme.text-muted; font-size: 8px; font-weight: 700; horizontal-alignment: center; }
+                                    }
+                                }
+
+                                Rectangle {
+                                    horizontal-stretch: 1;
+                                    height: 54px;
+                                    border-radius: 12px;
+                                    background: Theme.surface-muted;
+                                    VerticalLayout {
+                                        alignment: center;
+                                        spacing: 2px;
+                                        Text { text: root.year-longest-streak + "d"; color: Theme.accent-green; font-size: 16px; font-weight: 800; horizontal-alignment: center; }
+                                        Text { text: "LONGEST"; color: Theme.text-muted; font-size: 8px; font-weight: 700; horizontal-alignment: center; }
+                                    }
+                                }
+                            }
+
+                            HorizontalLayout {
+                                spacing: 8px;
+                                Text { text: "Most improved"; color: Theme.text-muted; font-size: 12px; font-weight: 600; width: 108px; }
+                                Text {
+                                    horizontal-stretch: 1;
+                                    text: root.year-most-improved;
+                                    color: Theme.text-primary;
+                                    font-size: 12px;
+                                    font-weight: 700;
+                                    horizontal-alignment: right;
+                                    overflow: elide;
+                                }
+                            }
+
+                            Rectangle {
+                                height: 40px;
+                                border-radius: 12px;
+                                background: Theme.selected-bg;
+                                border-width: 1px;
+                                border-color: Theme.selected-border;
+
+                                Text {
+                                    text: "Share stats report";
+                                    color: Theme.selected-fg;
+                                    font-size: 13px;
+                                    font-weight: 700;
+                                    horizontal-alignment: center;
+                                    vertical-alignment: center;
+                                }
+                                TouchArea {
+                                    clicked => { root.share-stats(); }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Empty Timeline State with minimal vector illustration
+            if !root.show-stats && !root.show-settings && root.habits.length == 0 : VerticalLayout {
+                alignment: center;
+                spacing: 10px;
+
+                HorizontalLayout {
+                    alignment: center;
+                    Rectangle {
+                        width: 64px;
+                        height: 64px;
+                        border-radius: 22px;
+                        background: Theme.surface;
+                        border-width: 1px;
+                        border-color: Theme.border;
+
+                        Path {
+                            x: 18px;
+                            y: 18px;
+                            width: 28px;
+                            height: 28px;
+                            viewbox-x: 0;
+                            viewbox-y: 0;
+                            viewbox-width: 24;
+                            viewbox-height: 24;
+                            commands: "M 12 2.5 L 14.4 9.6 L 21.5 12 L 14.4 14.4 L 12 21.5 L 9.6 14.4 L 2.5 12 L 9.6 9.6 Z";
+                            stroke: Theme.accent-green;
+                            stroke-width: 2px;
+                            stroke-line-cap: round;
+                            stroke-line-join: round;
+                            fill: #22c55e22;
+                        }
+                    }
+                }
+
+                Text {
+                    text: root.search-query != "" ? "No matching habits" : "Nothing scheduled";
+                    color: root.dark-mode ? #e4e4e7 : #27272a;
+                    font-size: 18px;
+                    font-weight: 700;
+                    horizontal-alignment: center;
+                }
+                Text {
+                    text: root.search-query != ""
+                        ? "Try a different keyword or clear search."
+                        : "Tap + above to add a habit to your timeline.";
+                    color: #71717a;
+                    font-size: 14px;
+                    horizontal-alignment: center;
+                }
+            }
+
+            // Clean Single Vertical Daily Timeline (no Completed collapse, hidden scrollbars)
+            if !root.show-stats && !root.show-settings && root.habits.length > 0 : ScrollView {
+                width: 100%;
+                height: 100%;
+                vertical-scrollbar-policy: always-off;
+                horizontal-scrollbar-policy: always-off;
+                scrolled => {
+                    if self.content-y > -12px {
+                        root.nav-hidden = false;
+                    } else if self.content-y < root.last-tasks-y - 8px {
+                        root.nav-hidden = true;
+                    } else if self.content-y > root.last-tasks-y + 8px {
+                        root.nav-hidden = false;
+                    }
+                    root.last-tasks-y = self.content-y;
+                }
+
+                VerticalLayout {
+                    width: parent.visible-width;
+                    padding-top: 6px;
+                    padding-bottom: 120px;
+                    alignment: start;
+
+                    for habit in root.habits : TimelineRow {
+                        width: parent.width;
+                        habit: habit;
+                        dark-mode: root.dark-mode;
+                        show-streaks: root.show-streaks;
+                        now-time-label: root.now-time-label;
+                        toggle => { root.toggle-habit(habit.id); }
+                        edit => { root.open-edit(habit.id); }
+                    }
+                }
+            }
+        }
+    }
+
+    // Smooth bottom gradient fade scrim
+    Rectangle {
+        x: 0;
+        y: parent.height - 104px;
+        width: parent.width;
+        height: 104px;
+        opacity: root.nav-hidden ? 0.0 : 1.0;
+        background: root.dark-mode
+            ? @linear-gradient(180deg, transparent 0%, #0e0e1166 55%, #0e0e11d8 100%)
+            : @linear-gradient(180deg, transparent 0%, #f8f7f566 55%, #f8f7f5d8 100%);
+
+        animate opacity { duration: 260ms; easing: cubic-bezier(0.22, 1, 0.36, 1); }
+    }
+
+    // Centered Option Picker Modals for Settings (never drifts or stretches cards!)
+    if root.show-settings && (root.start-screen-open || root.week-start-open) : Rectangle {
+        x: 0;
+        y: 0;
+        width: parent.width;
+        height: parent.height;
+        background: #00000080;
+
+        TouchArea {
+            clicked => {
+                root.start-screen-open = false;
+                root.week-start-open = false;
+            }
+        }
+
+        Rectangle {
+            width: Math.min(parent.width - 48px, 300px);
+            height: 158px;
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            border-radius: 20px;
+            background: Theme.surface-modal;
+            border-width: 1px;
+            border-color: Theme.border-strong;
+            drop-shadow-blur: 24px;
+            drop-shadow-offset-y: 8px;
+            drop-shadow-color: Theme.shadow-color;
+
+            TouchArea {}
+
+            if root.start-screen-open : VerticalLayout {
+                padding: 16px;
+                spacing: 8px;
+
+                Text {
+                    text: "Start screen";
+                    color: Theme.text-primary;
+                    font-size: 16px;
+                    font-weight: 800;
+                }
+                Rectangle {
+                    height: 44px;
+                    border-radius: 12px;
+                    background: root.default-tab == 0 ? Theme.selected-bg : Theme.surface-muted;
+                    HorizontalLayout {
+                        padding-left: 14px;
+                        padding-right: 14px;
+                        Text { text: "Today"; color: root.default-tab == 0 ? Theme.selected-fg : Theme.text-primary; font-size: 14px; font-weight: 700; horizontal-stretch: 1; vertical-alignment: center; }
+                        if root.default-tab == 0 : Text { text: "✓"; color: Theme.selected-fg; font-size: 15px; font-weight: 700; vertical-alignment: center; }
+                    }
+                    TouchArea { clicked => { root.set-default-tab(0); root.start-screen-open = false; } }
+                }
+                Rectangle {
+                    height: 44px;
+                    border-radius: 12px;
+                    background: root.default-tab == 1 ? Theme.selected-bg : Theme.surface-muted;
+                    HorizontalLayout {
+                        padding-left: 14px;
+                        padding-right: 14px;
+                        Text { text: "Stats"; color: root.default-tab == 1 ? Theme.selected-fg : Theme.text-primary; font-size: 14px; font-weight: 700; horizontal-stretch: 1; vertical-alignment: center; }
+                        if root.default-tab == 1 : Text { text: "✓"; color: Theme.selected-fg; font-size: 15px; font-weight: 700; vertical-alignment: center; }
+                    }
+                    TouchArea { clicked => { root.set-default-tab(1); root.start-screen-open = false; } }
+                }
+            }
+
+            if root.week-start-open : VerticalLayout {
+                padding: 16px;
+                spacing: 8px;
+
+                Text {
+                    text: "Week starts on";
+                    color: Theme.text-primary;
+                    font-size: 16px;
+                    font-weight: 800;
+                }
+                Rectangle {
+                    height: 44px;
+                    border-radius: 12px;
+                    background: !root.week-start-sun ? Theme.selected-bg : Theme.surface-muted;
+                    HorizontalLayout {
+                        padding-left: 14px;
+                        padding-right: 14px;
+                        Text { text: "Monday"; color: !root.week-start-sun ? Theme.selected-fg : Theme.text-primary; font-size: 14px; font-weight: 700; horizontal-stretch: 1; vertical-alignment: center; }
+                        if !root.week-start-sun : Text { text: "✓"; color: Theme.selected-fg; font-size: 15px; font-weight: 700; vertical-alignment: center; }
+                    }
+                    TouchArea { clicked => { if root.week-start-sun { root.toggle-week-start(); } root.week-start-open = false; } }
+                }
+                Rectangle {
+                    height: 44px;
+                    border-radius: 12px;
+                    background: root.week-start-sun ? Theme.selected-bg : Theme.surface-muted;
+                    HorizontalLayout {
+                        padding-left: 14px;
+                        padding-right: 14px;
+                        Text { text: "Sunday"; color: root.week-start-sun ? Theme.selected-fg : Theme.text-primary; font-size: 14px; font-weight: 700; horizontal-stretch: 1; vertical-alignment: center; }
+                        if root.week-start-sun : Text { text: "✓"; color: Theme.selected-fg; font-size: 15px; font-weight: 700; vertical-alignment: center; }
+                    }
+                    TouchArea { clicked => { if !root.week-start-sun { root.toggle-week-start(); } root.week-start-open = false; } }
+                }
+            }
+        }
+    }
+
+    // Animated Dark / Light Theme Toggle Button in Header
+    Rectangle {
+        x: parent.width - 56px;
+        y: 56px;
+        width: 38px;
+        height: 38px;
+        border-radius: 19px;
+        background: theme-btn-touch.pressed ? Theme.selected-bg : Theme.surface;
+        drop-shadow-blur: 10px;
+        drop-shadow-offset-y: 3px;
+        drop-shadow-color: Theme.shadow-color;
+
+        animate background { duration: 220ms; easing: cubic-bezier(0.22, 1, 0.36, 1); }
+
+        // Sun icon (shown in Dark mode -> tap to switch to Light)
+        Path {
+            width: theme-btn-touch.pressed ? 16px : (root.dark-mode ? 20px : 8px);
+            height: theme-btn-touch.pressed ? 16px : (root.dark-mode ? 20px : 8px);
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            opacity: root.dark-mode ? 1.0 : 0.0;
+            viewbox-x: 0;
+            viewbox-y: 0;
+            viewbox-width: 24;
+            viewbox-height: 24;
+            commands: "M 12 16 A 4 4 0 1 0 12 8 A 4 4 0 0 0 12 16 Z M 12 2 V 4 M 12 20 V 22 M 4.93 4.93 L 6.34 6.34 M 17.66 17.66 L 19.07 19.07 M 2 12 H 4 M 20 12 H 22 M 6.34 17.66 L 4.93 19.07 M 19.07 4.93 L 17.66 6.34";
+            stroke: #fbbf24;
+            stroke-width: 2px;
+            stroke-line-cap: round;
+            stroke-line-join: round;
+            fill: transparent;
+
+            animate opacity { duration: 240ms; easing: cubic-bezier(0.22, 1, 0.36, 1); }
+            animate width { duration: 260ms; easing: cubic-bezier(0.22, 1, 0.36, 1); }
+            animate height { duration: 260ms; easing: cubic-bezier(0.22, 1, 0.36, 1); }
+        }
+
+        // Moon icon (shown in Light mode -> tap to switch to Dark)
+        Path {
+            width: theme-btn-touch.pressed ? 16px : (!root.dark-mode ? 19px : 8px);
+            height: theme-btn-touch.pressed ? 16px : (!root.dark-mode ? 19px : 8px);
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            opacity: !root.dark-mode ? 1.0 : 0.0;
+            viewbox-x: 0;
+            viewbox-y: 0;
+            viewbox-width: 24;
+            viewbox-height: 24;
+            commands: "M 21 12.79 A 9 9 0 1 1 11.21 3 A 7 7 0 0 0 21 12.79 Z";
+            stroke: theme-btn-touch.pressed ? Theme.selected-fg : #18181b;
+            stroke-width: 2px;
+            stroke-line-cap: round;
+            stroke-line-join: round;
+            fill: transparent;
+
+            animate opacity { duration: 240ms; easing: cubic-bezier(0.22, 1, 0.36, 1); }
+            animate width { duration: 260ms; easing: cubic-bezier(0.22, 1, 0.36, 1); }
+            animate height { duration: 260ms; easing: cubic-bezier(0.22, 1, 0.36, 1); }
+        }
+
+        theme-btn-touch := TouchArea {
+            clicked => { root.toggle-theme(); }
+        }
+    }
+
+    // Centered Unified 5-Icon Animated Navigation Pill: Tasks | Daily Note | + Add | Stats | Settings
+    Rectangle {
+        width: Math.min(parent.width - 28px, 316px);
+        height: 64px;
+        x: (parent.width - self.width) / 2;
+        y: root.nav-hidden ? parent.height + 24px : parent.height - 94px;
+        border-radius: 32px;
+        opacity: root.nav-hidden ? 0.0 : 1.0;
+        background: root.dark-mode
+            ? @linear-gradient(180deg, #22222b 0%, #16161c 100%)
+            : @linear-gradient(180deg, #ffffff 0%, #f1f1f5 100%);
+        border-width: 0px;
+        border-color: transparent;
+        drop-shadow-blur: 24px;
+        drop-shadow-offset-y: 8px;
+        drop-shadow-color: root.dark-mode ? #00000090 : #00000022;
+
+        animate y { duration: 280ms; easing: cubic-bezier(0.22, 1, 0.36, 1); }
+        animate opacity { duration: 220ms; easing: cubic-bezier(0.22, 1, 0.36, 1); }
+
+        HorizontalLayout {
+            padding: 5px;
+            spacing: 2px;
+            alignment: stretch;
+
+            // 1. Tasks
+            PillTab {
+                icon-kind: 0;
+                active: !root.show-stats && !root.show-settings && !root.show-note-modal && !root.show-add;
+                dark-mode: root.dark-mode;
+                clicked => {
+                    root.show-stats = false;
+                    root.show-settings = false;
+                    root.editing-name = false;
+                    root.start-screen-open = false;
+                    root.week-start-open = false;
+                    root.confirm-reset-today = false;
+                    root.confirm-purge-history = false;
+                    root.confirm-clear-all = false;
+                    root.confirm-restore-defaults = false;
+                    root.nav-hidden = false;
+                }
+            }
+            // 2. Daily Note / Mood
+            if root.show-daily-note : PillTab {
+                icon-kind: 3;
+                active: root.show-note-modal;
+                dark-mode: root.dark-mode;
+                clicked => {
+                    root.edit-mood = root.daily-mood;
+                    root.edit-note-text = root.daily-note;
+                    root.show-note-modal = true;
+                }
+            }
+            // 3. Center '+' Add Habit
+            PillTab {
+                icon-kind: 4;
+                active: root.show-add;
+                dark-mode: root.dark-mode;
+                clicked => {
+                    root.new-habit-text = "";
+                    root.new-habit-time = "";
+                    root.new-habit-time-display = "Any time";
+                    root.new-habit-target = 1;
+                    root.new-habit-category = 0;
+                    root.new-habit-freq = 0;
+                    root.new-days-mask = 127;
+                    root.input-error = false;
+                    root.show-add = true;
+                }
+            }
+            // 4. Stats
+            PillTab {
+                icon-kind: 1;
+                active: root.show-stats && !root.show-settings && !root.show-note-modal && !root.show-add;
+                dark-mode: root.dark-mode;
+                clicked => {
+                    root.show-stats = true;
+                    root.show-settings = false;
+                    root.editing-name = false;
+                    root.start-screen-open = false;
+                    root.week-start-open = false;
+                    root.confirm-reset-today = false;
+                    root.confirm-purge-history = false;
+                    root.confirm-clear-all = false;
+                    root.confirm-restore-defaults = false;
+                    root.nav-hidden = false;
+                    root.stats-opened();
+                    back-scope.focus();
+                }
+            }
+            // 5. Settings
+            PillTab {
+                icon-kind: 2;
+                active: root.show-settings && !root.show-note-modal && !root.show-add;
+                dark-mode: root.dark-mode;
+                clicked => {
+                    root.show-settings = true;
+                    root.show-stats = false;
+                    root.confirm-reset-today = false;
+                    root.confirm-purge-history = false;
+                    root.confirm-clear-all = false;
+                    root.confirm-restore-defaults = false;
+                    root.nav-hidden = false;
+                    back-scope.focus();
+                }
+            }
+        }
+    }
+
+    // Milestone Celebration Toast (7/14/30/60/100/365d streak or 100% today!)
+    if root.show-milestone && !root.show-undo : Rectangle {
+        x: 24px;
+        y: parent.height - 154px;
+        width: parent.width - 48px;
+        height: 46px;
+        border-radius: 23px;
+        background: root.dark-mode ? #12261a : #ecfdf5;
+        border-width: 1px;
+        border-color: #22c55e88;
+        drop-shadow-blur: 14px;
+        drop-shadow-offset-y: 4px;
+        drop-shadow-color: Theme.shadow-color;
+
+        HorizontalLayout {
+            padding-left: 16px;
+            padding-right: 16px;
+            alignment: center;
+            spacing: 8px;
+
+            Rectangle {
+                width: 8px;
+                height: 8px;
+                border-radius: 4px;
+                background: Theme.accent-green;
+                y: 19px;
+            }
+            Text {
+                text: root.milestone-label;
+                color: root.dark-mode ? #bbf7d0 : #166534;
+                font-size: 13px;
+                font-weight: 700;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+        }
+
+        TouchArea {
+            clicked => { root.show-milestone = false; }
+        }
+    }
+
+    // Themed Floating Undo Toast (matches navbar pill surface & border)
+    if root.show-undo : Rectangle {
+        x: 18px;
+        y: parent.height - 154px;
+        width: parent.width - 36px;
+        height: 50px;
+        border-radius: 18px;
+        background: root.dark-mode ? #18181c : #ffffff;
+        drop-shadow-blur: 14px;
+        drop-shadow-offset-y: 4px;
+        drop-shadow-color: Theme.shadow-color;
+
+        animate y { duration: 220ms; easing: cubic-bezier(0.22, 1, 0.36, 1); }
+
+        HorizontalLayout {
+            padding-left: 14px;
+            padding-right: 10px;
+            alignment: space-between;
+            spacing: 10px;
+
+            HorizontalLayout {
+                horizontal-stretch: 1;
+                spacing: 9px;
+                alignment: start;
+
+                Rectangle {
+                    width: 8px;
+                    height: 8px;
+                    border-radius: 4px;
+                    y: 21px;
+                    background: #ef4444;
+                }
+
+                Text {
+                    text: "Removed \"" + root.undo-label + "\"";
+                    color: Theme.text-primary;
+                    font-size: 13px;
+                    font-weight: 600;
+                    overflow: elide;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                }
+            }
+
+            Rectangle {
+                width: undo-lbl.preferred-width + 24px;
+                height: 32px;
+                y: 9px;
+                border-radius: 12px;
+                background: undo-touch.pressed ? Theme.selected-pressed : Theme.selected-bg;
+                border-width: 1px;
+                border-color: Theme.selected-border;
+
+                animate background { duration: 130ms; }
+
+                undo-lbl := Text {
+                    text: "Undo";
+                    color: Theme.selected-fg;
+                    font-size: 12px;
+                    font-weight: 700;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+
+                undo-touch := TouchArea { clicked => { root.undo-delete(); } }
+            }
+        }
+    }
+
+    // Add Habit Modal Sheet (with custom time input + quick presets)
+    if root.show-add : Rectangle {
+        x: 0;
+        y: 0;
+        width: parent.width;
+        height: parent.height;
+        background: #000000b0;
+
+        TouchArea { clicked => { root.show-add = false; } }
+
+        Rectangle {
+            x: 18px;
+            y: Math.max(16px, (parent.height - self.height) / 2);
+            width: parent.width - 36px;
+            height: self.preferred-height;
+            border-radius: 24px;
+            background: root.dark-mode ? #16161a : #ffffff;
+            border-width: 1px;
+            border-color: root.dark-mode ? #27272a : #e4e4e7;
+
+            TouchArea {}
+
+            VerticalLayout {
+                padding: 20px;
+                spacing: 14px;
+
+                Text {
+                    text: "New habit";
+                    color: root.dark-mode ? #fafafa : #09090b;
+                    font-size: 20px;
+                    font-weight: 700;
+                }
+
+                Rectangle {
+                    height: 48px;
+                    border-radius: 14px;
+                    background: root.dark-mode ? #202026 : #f4f4f5;
+                    border-width: root.input-error ? 1.5px : 1px;
+                    border-color: root.input-error ? #ef4444 : (root.dark-mode ? #3f3f46 : #d4d4d8);
+
+                    if root.new-habit-text == "" : Text {
+                        x: 16px;
+                        y: 0;
+                        width: parent.width - 32px;
+                        height: parent.height;
+                        text: "e.g. Morning run, Read 20 mins...";
+                        color: #71717a;
+                        font-size: 15px;
+                        vertical-alignment: center;
+                    }
+
+                    add-input := TextInput {
+                        x: 16px;
+                        y: 0;
+                        width: parent.width - 32px;
+                        height: parent.height;
+                        text <=> root.new-habit-text;
+                        color: root.dark-mode ? #fafafa : #09090b;
+                        font-size: 15px;
+                        vertical-alignment: center;
+                        single-line: true;
+                        accepted => {
+                            root.add-habit(root.new-habit-text, root.new-habit-time, root.new-habit-target, root.new-habit-category, root.new-habit-freq);
+                        }
+                    }
+
+                    TouchArea { clicked => { add-input.focus(); } }
+                }
+
+                // Tappable AM/PM Time Chooser button (no manual typing!)
+                HorizontalLayout {
+                    alignment: space-between;
+                    Text {
+                        text: "Reminder time";
+                        color: #71717a;
+                        font-size: 12px;
+                        font-weight: 600;
+                        vertical-alignment: center;
+                    }
+                    Rectangle {
+                        height: 38px;
+                        width: add-t-lbl.preferred-width + 28px;
+                        border-radius: 12px;
+                        background: root.dark-mode ? #202026 : #f4f4f5;
+                        border-width: 1px;
+                        border-color: root.dark-mode ? #3f3f46 : #d4d4d8;
+
+                        add-t-lbl := Text {
+                            text: root.new-habit-time-display + "  ›";
+                            color: root.dark-mode ? #fafafa : #09090b;
+                            font-size: 14px;
+                            font-weight: 700;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+
+                        TouchArea {
+                            clicked => { root.open-time-picker(0); }
+                        }
+                    }
+                }
+
+                // Category selector inside Add modal
+                VerticalLayout {
+                    spacing: 6px;
+                    Text { text: "Category"; color: #71717a; font-size: 11px; font-weight: 600; }
+                    HorizontalLayout {
+                        spacing: 6px;
+                        alignment: start;
+                        ChoiceChip { label: "Health"; active: root.new-habit-category == 0; dark-mode: root.dark-mode; clicked => { root.new-habit-category = 0; } }
+                        ChoiceChip { label: "Study"; active: root.new-habit-category == 1; dark-mode: root.dark-mode; clicked => { root.new-habit-category = 1; } }
+                        ChoiceChip { label: "Work"; active: root.new-habit-category == 2; dark-mode: root.dark-mode; clicked => { root.new-habit-category = 2; } }
+                        ChoiceChip { label: "Mind"; active: root.new-habit-category == 3; dark-mode: root.dark-mode; clicked => { root.new-habit-category = 3; } }
+                    }
+                }
+
+                // Frequency selector inside Add modal
+                VerticalLayout {
+                    spacing: 6px;
+                    Text { text: "Frequency"; color: #71717a; font-size: 11px; font-weight: 600; }
+                    HorizontalLayout {
+                        spacing: 6px;
+                        alignment: start;
+                        ChoiceChip { label: "Daily"; active: root.new-habit-freq == 0; dark-mode: root.dark-mode; clicked => { root.new-habit-freq = 0; } }
+                        ChoiceChip { label: "Weekdays"; active: root.new-habit-freq == 1; dark-mode: root.dark-mode; clicked => { root.new-habit-freq = 1; } }
+                        ChoiceChip { label: "3x / wk"; active: root.new-habit-freq == 2; dark-mode: root.dark-mode; clicked => { root.new-habit-freq = 2; } }
+                        ChoiceChip { label: "Custom"; active: root.new-habit-freq == 3; dark-mode: root.dark-mode; clicked => { root.new-habit-freq = 3; } }
+                    }
+                    if root.new-habit-freq == 3 : HorizontalLayout {
+                        spacing: 6px;
+                        for d in [
+                            { idx: 0, lbl: "M", p: 1 },
+                            { idx: 1, lbl: "T", p: 2 },
+                            { idx: 2, lbl: "W", p: 4 },
+                            { idx: 3, lbl: "T", p: 8 },
+                            { idx: 4, lbl: "F", p: 16 },
+                            { idx: 5, lbl: "S", p: 32 },
+                            { idx: 6, lbl: "S", p: 64 },
+                        ] : Rectangle {
+                            horizontal-stretch: 1;
+                            height: 32px;
+                            border-radius: 16px;
+                            background: Math.mod(Math.floor(root.new-days-mask / d.p), 2) == 1
+                                ? Theme.selected-bg
+                                : Theme.surface-muted;
+                            Text {
+                                text: d.lbl;
+                                color: Math.mod(Math.floor(root.new-days-mask / d.p), 2) == 1
+                                    ? Theme.selected-fg
+                                    : Theme.text-muted;
+                                font-size: 11px;
+                                font-weight: 700;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+                            TouchArea {
+                                clicked => { root.toggle-custom-day(0, d.idx); }
+                            }
+                        }
+                    }
+                }
+
+                // Daily tap target stepper (1..10)
+                HorizontalLayout {
+                    alignment: space-between;
+                    Text {
+                        text: "Daily target taps";
+                        color: #71717a;
+                        font-size: 12px;
+                        font-weight: 600;
+                        vertical-alignment: center;
+                    }
+                    HorizontalLayout {
+                        spacing: 10px;
+                        alignment: end;
+                        Rectangle {
+                            width: 34px; height: 34px; border-radius: 10px;
+                            background: root.dark-mode ? #202026 : #f4f4f5;
+                            Text { text: "−"; color: root.dark-mode ? #fafafa : #09090b; font-size: 18px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
+                            TouchArea { clicked => { if root.new-habit-target > 1 { root.new-habit-target -= 1; } } }
+                        }
+                        Text {
+                            width: 28px;
+                            text: root.new-habit-target + "";
+                            color: root.dark-mode ? #fafafa : #09090b;
+                            font-size: 16px;
+                            font-weight: 700;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                        Rectangle {
+                            width: 34px; height: 34px; border-radius: 10px;
+                            background: root.dark-mode ? #202026 : #f4f4f5;
+                            Text { text: "+"; color: root.dark-mode ? #fafafa : #09090b; font-size: 18px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
+                            TouchArea { clicked => { if root.new-habit-target < 10 { root.new-habit-target += 1; } } }
+                        }
+                    }
+                }
+
+                HorizontalLayout {
+                    spacing: 10px;
+
+                    Rectangle {
+                        horizontal-stretch: 1;
+                        height: 46px;
+                        border-radius: 14px;
+                        background: root.dark-mode ? #202026 : #f4f4f5;
+
+                        Text {
+                            text: "Cancel";
+                            color: root.dark-mode ? #d4d4d8 : #52525b;
+                            font-size: 14px;
+                            font-weight: 600;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                        TouchArea { clicked => { root.show-add = false; } }
+                    }
+
+                    Rectangle {
+                        horizontal-stretch: 1;
+                        height: 46px;
+                        border-radius: 14px;
+                        background: Theme.selected-bg;
+                        border-width: 1px;
+                        border-color: Theme.selected-border;
+
+                        Text {
+                            text: "Add";
+                            color: Theme.selected-fg;
+                            font-size: 14px;
+                            font-weight: 700;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                        TouchArea {
+                            clicked => {
+                                root.add-habit(root.new-habit-text, root.new-habit-time, root.new-habit-target, root.new-habit-category, root.new-habit-freq);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // Edit Habit Modal Sheet
+    if root.show-edit : Rectangle {
+        x: 0;
+        y: 0;
+        width: parent.width;
+        height: parent.height;
+        background: #000000b0;
+
+        TouchArea { clicked => { root.show-edit = false; } }
+
+        Rectangle {
+            x: 18px;
+            y: Math.max(16px, (parent.height - self.height) / 2);
+            width: parent.width - 36px;
+            height: self.preferred-height;
+            border-radius: 24px;
+            background: root.dark-mode ? #16161a : #ffffff;
+            border-width: 1px;
+            border-color: root.dark-mode ? #27272a : #e4e4e7;
+
+            TouchArea {}
+
+            VerticalLayout {
+                padding: 20px;
+                spacing: 14px;
+
+                HorizontalLayout {
+                    alignment: space-between;
+                    Text {
+                        text: "Edit habit";
+                        color: root.dark-mode ? #fafafa : #09090b;
+                        font-size: 20px;
+                        font-weight: 700;
+                    }
+                    Rectangle {
+                        height: 30px;
+                        width: del-lbl.preferred-width + 20px;
+                        border-radius: 10px;
+                        background: #ef44442e;
+                        border-width: 1px;
+                        border-color: #ef444470;
+                        del-lbl := Text {
+                            text: "Delete";
+                            color: #f87171;
+                            font-size: 12px;
+                            font-weight: 700;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                        TouchArea {
+                            clicked => {
+                                root.delete-habit(root.edit-id);
+                                root.show-edit = false;
+                            }
+                        }
+                    }
+                }
+
+                Rectangle {
+                    height: 46px;
+                    border-radius: 14px;
+                    background: root.dark-mode ? #202026 : #f4f4f5;
+                    border-width: root.edit-error ? 1.5px : 0px;
+                    border-color: root.edit-error ? #ef4444 : transparent;
+
+                    TextInput {
+                        x: 14px;
+                        y: 0;
+                        width: parent.width - 28px;
+                        height: parent.height;
+                        text <=> root.edit-title;
+                        color: root.dark-mode ? #fafafa : #09090b;
+                        font-size: 15px;
+                        vertical-alignment: center;
+                        single-line: true;
+                    }
+                }
+
+                VerticalLayout {
+                    spacing: 8px;
+                    Text { text: "Category"; color: #71717a; font-size: 11px; font-weight: 600; }
+                    HorizontalLayout {
+                        spacing: 6px;
+                        alignment: start;
+                        ChoiceChip { label: "Health"; active: root.edit-category == 0; dark-mode: root.dark-mode; clicked => { root.edit-category = 0; } }
+                        ChoiceChip { label: "Study"; active: root.edit-category == 1; dark-mode: root.dark-mode; clicked => { root.edit-category = 1; } }
+                        ChoiceChip { label: "Work"; active: root.edit-category == 2; dark-mode: root.dark-mode; clicked => { root.edit-category = 2; } }
+                        ChoiceChip { label: "Mind"; active: root.edit-category == 3; dark-mode: root.dark-mode; clicked => { root.edit-category = 3; } }
+                    }
+                }
+
+                // Tappable AM/PM Time Chooser button (no manual typing!)
+                HorizontalLayout {
+                    alignment: space-between;
+                    Text {
+                        text: "Reminder time";
+                        color: #71717a;
+                        font-size: 12px;
+                        font-weight: 600;
+                        vertical-alignment: center;
+                    }
+                    Rectangle {
+                        height: 38px;
+                        width: edit-t-lbl.preferred-width + 28px;
+                        border-radius: 12px;
+                        background: root.dark-mode ? #202026 : #f4f4f5;
+                        border-width: 1px;
+                        border-color: root.dark-mode ? #3f3f46 : #d4d4d8;
+
+                        edit-t-lbl := Text {
+                            text: root.edit-time-display + "  ›";
+                            color: root.dark-mode ? #fafafa : #09090b;
+                            font-size: 14px;
+                            font-weight: 700;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+
+                        TouchArea {
+                            clicked => { root.open-time-picker(1); }
+                        }
+                    }
+                }
+
+                // Per-Habit Mini Stats Row
+                HorizontalLayout {
+                    spacing: 8px;
+                    Rectangle {
+                        horizontal-stretch: 1; height: 50px; border-radius: 12px;
+                        background: root.dark-mode ? #202026 : #f4f4f5;
+                        VerticalLayout {
+                            alignment: center; spacing: 1px;
+                            Text { text: root.edit-streak + "d"; color: root.dark-mode ? #fafafa : #09090b; font-size: 14px; font-weight: 700; horizontal-alignment: center; }
+                            Text { text: "STREAK"; color: #71717a; font-size: 8px; font-weight: 700; horizontal-alignment: center; }
+                        }
+                    }
+                    Rectangle {
+                        horizontal-stretch: 1; height: 50px; border-radius: 12px;
+                        background: root.dark-mode ? #202026 : #f4f4f5;
+                        VerticalLayout {
+                            alignment: center; spacing: 1px;
+                            Text { text: root.edit-total + ""; color: root.dark-mode ? #fafafa : #09090b; font-size: 14px; font-weight: 700; horizontal-alignment: center; }
+                            Text { text: "TOTAL"; color: #71717a; font-size: 8px; font-weight: 700; horizontal-alignment: center; }
+                        }
+                    }
+                    Rectangle {
+                        horizontal-stretch: 1; height: 50px; border-radius: 12px;
+                        background: root.dark-mode ? #202026 : #f4f4f5;
+                        VerticalLayout {
+                            alignment: center; spacing: 1px;
+                            Text { text: root.edit-rate-28 + "%"; color: root.dark-mode ? #fafafa : #09090b; font-size: 14px; font-weight: 700; horizontal-alignment: center; }
+                            Text { text: "28D RATE"; color: #71717a; font-size: 8px; font-weight: 700; horizontal-alignment: center; }
+                        }
+                    }
+                }
+
+                // Manual Icon / Color Picker
+                VerticalLayout {
+                    spacing: 8px;
+                    HorizontalLayout {
+                        alignment: space-between;
+                        Text { text: "Icon & Color"; color: #71717a; font-size: 11px; font-weight: 600; vertical-alignment: center; }
+                        ChoiceChip { label: "Auto"; active: root.edit-icon == -1; dark-mode: root.dark-mode; clicked => { root.edit-icon = -1; } }
+                    }
+                    HorizontalLayout {
+                        spacing: 7px;
+                        alignment: start;
+                        IconSwatch { swatch: #fbbf24; active: root.edit-icon == 0; dark-mode: root.dark-mode; clicked => { root.edit-icon = 0; } }
+                        IconSwatch { swatch: #38bdf8; active: root.edit-icon == 1; dark-mode: root.dark-mode; clicked => { root.edit-icon = 1; } }
+                        IconSwatch { swatch: #fb7185; active: root.edit-icon == 2; dark-mode: root.dark-mode; clicked => { root.edit-icon = 2; } }
+                        IconSwatch { swatch: #22d3ee; active: root.edit-icon == 3; dark-mode: root.dark-mode; clicked => { root.edit-icon = 3; } }
+                        IconSwatch { swatch: #fb923c; active: root.edit-icon == 4; dark-mode: root.dark-mode; clicked => { root.edit-icon = 4; } }
+                        IconSwatch { swatch: #a78bfa; active: root.edit-icon == 5; dark-mode: root.dark-mode; clicked => { root.edit-icon = 5; } }
+                        IconSwatch { swatch: #34d399; active: root.edit-icon == 6; dark-mode: root.dark-mode; clicked => { root.edit-icon = 6; } }
+                        IconSwatch { swatch: #818cf8; active: root.edit-icon == 7; dark-mode: root.dark-mode; clicked => { root.edit-icon = 7; } }
+                        IconSwatch { swatch: root.dark-mode ? #fafafa : #09090b; active: root.edit-icon == 8; dark-mode: root.dark-mode; clicked => { root.edit-icon = 8; } }
+                    }
+                }
+
+                // Quick actions: Skip / Rest Day + Reorder Up / Down
+                HorizontalLayout {
+                    spacing: 8px;
+
+                    Rectangle {
+                        horizontal-stretch: 1.5;
+                        height: 36px;
+                        border-radius: 11px;
+                        background: root.edit-skipped ? #f59e0b30 : (root.dark-mode ? #202026 : #f4f4f5);
+                        border-width: root.edit-skipped ? 1px : 0px;
+                        border-color: #f59e0b;
+
+                        Text {
+                            text: root.edit-skipped ? "Unskip day" : "Skip / Rest day";
+                            color: root.edit-skipped ? #fbbf24 : (root.dark-mode ? #fafafa : #09090b);
+                            font-size: 12px;
+                            font-weight: 700;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                        TouchArea {
+                            clicked => { root.toggle-skip(root.edit-id); }
+                        }
+                    }
+
+                    Rectangle {
+                        width: 44px;
+                        height: 36px;
+                        border-radius: 11px;
+                        background: root.dark-mode ? #202026 : #f4f4f5;
+                        Text {
+                            text: "↑";
+                            color: root.dark-mode ? #fafafa : #09090b;
+                            font-size: 16px;
+                            font-weight: 800;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                        TouchArea {
+                            clicked => { root.move-habit(root.edit-id, -1); }
+                        }
+                    }
+
+                    Rectangle {
+                        width: 44px;
+                        height: 36px;
+                        border-radius: 11px;
+                        background: root.dark-mode ? #202026 : #f4f4f5;
+                        Text {
+                            text: "↓";
+                            color: root.dark-mode ? #fafafa : #09090b;
+                            font-size: 16px;
+                            font-weight: 800;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                        TouchArea {
+                            clicked => { root.move-habit(root.edit-id, 1); }
+                        }
+                    }
+                }
+
+                // Frequency rule (connected to streak & calendar math!)
+                HorizontalLayout {
+                    spacing: 6px;
+                    alignment: start;
+                    ChoiceChip { label: "Daily"; active: root.edit-freq == 0; dark-mode: root.dark-mode; clicked => { root.edit-freq = 0; } }
+                    ChoiceChip { label: "Weekdays"; active: root.edit-freq == 1; dark-mode: root.dark-mode; clicked => { root.edit-freq = 1; } }
+                    ChoiceChip { label: "3x / wk"; active: root.edit-freq == 2; dark-mode: root.dark-mode; clicked => { root.edit-freq = 2; } }
+                    ChoiceChip { label: "Custom"; active: root.edit-freq == 3; dark-mode: root.dark-mode; clicked => { root.edit-freq = 3; } }
+                }
+                if root.edit-freq == 3 : HorizontalLayout {
+                    spacing: 6px;
+                    for d in [
+                        { idx: 0, lbl: "M", p: 1 },
+                        { idx: 1, lbl: "T", p: 2 },
+                        { idx: 2, lbl: "W", p: 4 },
+                        { idx: 3, lbl: "T", p: 8 },
+                        { idx: 4, lbl: "F", p: 16 },
+                        { idx: 5, lbl: "S", p: 32 },
+                        { idx: 6, lbl: "S", p: 64 },
+                    ] : Rectangle {
+                        horizontal-stretch: 1;
+                        height: 32px;
+                        border-radius: 16px;
+                        background: Math.mod(Math.floor(root.edit-days-mask / d.p), 2) == 1
+                            ? Theme.selected-bg
+                            : Theme.surface-muted;
+                        Text {
+                            text: d.lbl;
+                            color: Math.mod(Math.floor(root.edit-days-mask / d.p), 2) == 1
+                                ? Theme.selected-fg
+                                : Theme.text-muted;
+                            font-size: 11px;
+                            font-weight: 700;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                        TouchArea {
+                            clicked => { root.toggle-custom-day(1, d.idx); }
+                        }
+                    }
+                }
+
+                // Target count stepper (1..10 taps)
+                HorizontalLayout {
+                    alignment: space-between;
+                    Text {
+                        text: "Daily target taps";
+                        color: #71717a;
+                        font-size: 12px;
+                        font-weight: 600;
+                        vertical-alignment: center;
+                    }
+                    HorizontalLayout {
+                        spacing: 10px;
+                        alignment: end;
+                        Rectangle {
+                            width: 34px; height: 34px; border-radius: 10px;
+                            background: root.dark-mode ? #202026 : #f4f4f5;
+                            Text { text: "−"; color: root.dark-mode ? #fafafa : #09090b; font-size: 18px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
+                            TouchArea { clicked => { if root.edit-target > 1 { root.edit-target -= 1; } } }
+                        }
+                        Text {
+                            width: 28px;
+                            text: root.edit-target + "";
+                            color: root.dark-mode ? #fafafa : #09090b;
+                            font-size: 16px;
+                            font-weight: 700;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                        Rectangle {
+                            width: 34px; height: 34px; border-radius: 10px;
+                            background: root.dark-mode ? #202026 : #f4f4f5;
+                            Text { text: "+"; color: root.dark-mode ? #fafafa : #09090b; font-size: 18px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
+                            TouchArea { clicked => { if root.edit-target < 10 { root.edit-target += 1; } } }
+                        }
+                    }
+                }
+
+                HorizontalLayout {
+                    spacing: 10px;
+                    padding-top: 4px;
+
+                    Rectangle {
+                        horizontal-stretch: 1;
+                        height: 46px;
+                        border-radius: 14px;
+                        background: root.dark-mode ? #202026 : #f4f4f5;
+
+                        Text {
+                            text: "Cancel";
+                            color: root.dark-mode ? #d4d4d8 : #52525b;
+                            font-size: 14px;
+                            font-weight: 600;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                        TouchArea { clicked => { root.show-edit = false; } }
+                    }
+
+                    Rectangle {
+                        horizontal-stretch: 1;
+                        height: 46px;
+                        border-radius: 14px;
+                        background: Theme.selected-bg;
+                        border-width: 1px;
+                        border-color: Theme.selected-border;
+
+                        Text {
+                            text: "Save";
+                            color: Theme.selected-fg;
+                            font-size: 14px;
+                            font-weight: 700;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                        TouchArea {
+                            clicked => {
+                                root.save-edit(
+                                    root.edit-id,
+                                    root.edit-title,
+                                    root.edit-category,
+                                    root.edit-slot,
+                                    root.edit-time,
+                                    root.edit-freq,
+                                    root.edit-target,
+                                    root.edit-icon,
+                                );
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // Daily Note / Mood Overlay Modal
+    if root.show-note-modal : Rectangle {
+        x: 0;
+        y: 0;
+        width: parent.width;
+        height: parent.height;
+        background: #000000b0;
+
+        TouchArea { clicked => { root.show-note-modal = false; } }
+
+        Rectangle {
+            x: 18px;
+            y: Math.max(16px, (parent.height - self.height) / 2);
+            width: parent.width - 36px;
+            height: self.preferred-height;
+            border-radius: 24px;
+            background: Theme.surface-modal;
+            border-width: 1px;
+            border-color: Theme.border;
+
+            TouchArea {}
+
+            VerticalLayout {
+                padding: 20px;
+                spacing: 14px;
+
+                Text {
+                    text: "Daily note & mood";
+                    color: Theme.text-primary;
+                    font-size: 20px;
+                    font-weight: 700;
+                }
+
+                HorizontalLayout {
+                    spacing: 6px;
+                    alignment: start;
+                    ChoiceChip { label: "Low"; active: root.edit-mood == 1; dark-mode: root.dark-mode; clicked => { root.edit-mood = root.edit-mood == 1 ? 0 : 1; } }
+                    ChoiceChip { label: "Okay"; active: root.edit-mood == 2; dark-mode: root.dark-mode; clicked => { root.edit-mood = root.edit-mood == 2 ? 0 : 2; } }
+                    ChoiceChip { label: "Good"; active: root.edit-mood == 3; dark-mode: root.dark-mode; clicked => { root.edit-mood = root.edit-mood == 3 ? 0 : 3; } }
+                    ChoiceChip { label: "Great"; active: root.edit-mood == 4; dark-mode: root.dark-mode; clicked => { root.edit-mood = root.edit-mood == 4 ? 0 : 4; } }
+                }
+
+                Rectangle {
+                    height: 48px;
+                    border-radius: 14px;
+                    background: Theme.surface-muted;
+                    border-width: 1px;
+                    border-color: Theme.border-strong;
+
+                    if root.edit-note-text == "" : Text {
+                        x: 16px;
+                        y: 0;
+                        width: parent.width - 32px;
+                        height: parent.height;
+                        text: "Write a short 1-line note...";
+                        color: Theme.text-muted;
+                        font-size: 14px;
+                        vertical-alignment: center;
+                    }
+
+                    note-input := TextInput {
+                        x: 16px;
+                        y: 0;
+                        width: parent.width - 32px;
+                        height: parent.height;
+                        text <=> root.edit-note-text;
+                        color: Theme.text-primary;
+                        font-size: 14px;
+                        vertical-alignment: center;
+                        single-line: true;
+                        accepted => {
+                            root.save-daily-note(root.edit-mood, root.edit-note-text);
+                            root.show-note-modal = false;
+                        }
+                    }
+
+                    TouchArea { clicked => { note-input.focus(); } }
+                }
+
+                HorizontalLayout {
+                    spacing: 10px;
+
+                    Rectangle {
+                        horizontal-stretch: 1;
+                        height: 44px;
+                        border-radius: 14px;
+                        background: Theme.surface-muted;
+                        Text {
+                            text: "Cancel";
+                            color: Theme.text-secondary;
+                            font-size: 14px;
+                            font-weight: 600;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                        TouchArea { clicked => { root.show-note-modal = false; } }
+                    }
+
+                    Rectangle {
+                        horizontal-stretch: 1;
+                        height: 44px;
+                        border-radius: 14px;
+                        background: Theme.text-primary;
+                        Text {
+                            text: "Save";
+                            color: Theme.on-primary;
+                            font-size: 14px;
+                            font-weight: 700;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                        TouchArea {
+                            clicked => {
+                                root.save-daily-note(root.edit-mood, root.edit-note-text);
+                                root.show-note-modal = false;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // Visual AM/PM Time Chooser Overlay Modal
+    if root.show-time-picker : Rectangle {
+        x: 0;
+        y: 0;
+        width: parent.width;
+        height: parent.height;
+        background: #000000c8;
+
+        TouchArea { clicked => { root.show-time-picker = false; } }
+
+        Rectangle {
+            x: 20px;
+            y: Math.max(16px, (parent.height - self.height) / 2);
+            width: parent.width - 40px;
+            height: self.preferred-height;
+            border-radius: 26px;
+            background: root.dark-mode ? #16161a : #ffffff;
+            border-width: 1px;
+            border-color: root.dark-mode ? #2e2e35 : #d4d4d8;
+
+            TouchArea {}
+
+            VerticalLayout {
+                padding: 20px;
+                spacing: 14px;
+
+                Text {
+                    text: "Select time";
+                    color: root.dark-mode ? #a1a1aa : #52525b;
+                    font-size: 12px;
+                    font-weight: 700;
+                    letter-spacing: 0.6px;
+                    horizontal-alignment: center;
+                }
+
+                // Big Time Display + AM/PM Segmented Toggle
+                HorizontalLayout {
+                    alignment: center;
+                    spacing: 14px;
+
+                    Text {
+                        text: root.tp-hour + ":" + (root.tp-minute < 10 ? "0" : "") + root.tp-minute;
+                        color: root.dark-mode ? #fafafa : #09090b;
+                        font-size: 40px;
+                        font-weight: 800;
+                        vertical-alignment: center;
+                    }
+
+                    // AM / PM vertical toggle pill
+                    Rectangle {
+                        width: 58px;
+                        height: 62px;
+                        border-radius: 14px;
+                        background: root.dark-mode ? #202026 : #f4f4f5;
+
+                        VerticalLayout {
+                            padding: 3px;
+                            spacing: 2px;
+
+                            Rectangle {
+                                vertical-stretch: 1;
+                                border-radius: 11px;
+                                background: !root.tp-is-pm ? (root.dark-mode ? #fafafa : #09090b) : transparent;
+                                Text {
+                                    text: "am";
+                                    color: !root.tp-is-pm ? (root.dark-mode ? #09090b : #fafafa) : #71717a;
+                                    font-size: 13px; font-weight: 700;
+                                    horizontal-alignment: center; vertical-alignment: center;
+                                }
+                                TouchArea { clicked => { root.tp-is-pm = false; } }
+                            }
+                            Rectangle {
+                                vertical-stretch: 1;
+                                border-radius: 11px;
+                                background: root.tp-is-pm ? (root.dark-mode ? #fafafa : #09090b) : transparent;
+                                Text {
+                                    text: "pm";
+                                    color: root.tp-is-pm ? (root.dark-mode ? #09090b : #fafafa) : #71717a;
+                                    font-size: 13px; font-weight: 700;
+                                    horizontal-alignment: center; vertical-alignment: center;
+                                }
+                                TouchArea { clicked => { root.tp-is-pm = true; } }
+                            }
+                        }
+                    }
+                }
+
+                // Hour Grid (1..12)
+                VerticalLayout {
+                    spacing: 6px;
+                    Text { text: "HOUR"; color: #71717a; font-size: 9px; font-weight: 700; letter-spacing: 1px; }
+                    for row in 3 : HorizontalLayout {
+                        spacing: 6px;
+                        for col in 4 : Rectangle {
+                            horizontal-stretch: 1;
+                            height: 36px;
+                            border-radius: 10px;
+                            property <int> h: row * 4 + col + 1;
+                            background: root.tp-hour == h
+                                ? (root.dark-mode ? #fafafa : #09090b)
+                                : (root.dark-mode ? #202026 : #f4f4f5);
+                            Text {
+                                text: h + "";
+                                color: root.tp-hour == h
+                                    ? (root.dark-mode ? #09090b : #fafafa)
+                                    : (root.dark-mode ? #d4d4d8 : #27272a);
+                                font-size: 14px;
+                                font-weight: 700;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+                            TouchArea { clicked => { root.tp-hour = h; } }
+                        }
+                    }
+                }
+
+                // Minute Quick Pickers + 5-min Fine Tune
+                VerticalLayout {
+                    spacing: 6px;
+                    Text { text: "MINUTE"; color: #71717a; font-size: 9px; font-weight: 700; letter-spacing: 1px; }
+                    HorizontalLayout {
+                        spacing: 6px;
+                        ChoiceChip { label: ":00"; active: root.tp-minute == 0; dark-mode: root.dark-mode; clicked => { root.tp-minute = 0; } }
+                        ChoiceChip { label: ":15"; active: root.tp-minute == 15; dark-mode: root.dark-mode; clicked => { root.tp-minute = 15; } }
+                        ChoiceChip { label: ":30"; active: root.tp-minute == 30; dark-mode: root.dark-mode; clicked => { root.tp-minute = 30; } }
+                        ChoiceChip { label: ":45"; active: root.tp-minute == 45; dark-mode: root.dark-mode; clicked => { root.tp-minute = 45; } }
+
+                        Rectangle {
+                            width: 32px; height: 32px; border-radius: 16px;
+                            background: root.dark-mode ? #202026 : #f4f4f5;
+                            Text { text: "−"; color: root.dark-mode ? #fafafa : #09090b; font-size: 17px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
+                            TouchArea { clicked => { root.tp-minute = root.tp-minute >= 5 ? root.tp-minute - 5 : 55; } }
+                        }
+                        Rectangle {
+                            width: 32px; height: 32px; border-radius: 16px;
+                            background: root.dark-mode ? #202026 : #f4f4f5;
+                            Text { text: "+"; color: root.dark-mode ? #fafafa : #09090b; font-size: 17px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
+                            TouchArea { clicked => { root.tp-minute = root.tp-minute <= 54 ? root.tp-minute + 5 : 0; } }
+                        }
+                    }
+                }
+
+                // Bottom Action Buttons: Any time / Cancel / Set
+                HorizontalLayout {
+                    spacing: 8px;
+                    padding-top: 4px;
+
+                    Rectangle {
+                        horizontal-stretch: 1;
+                        height: 44px;
+                        border-radius: 13px;
+                        background: root.dark-mode ? #202026 : #f4f4f5;
+                        Text {
+                            text: "Any";
+                            color: root.dark-mode ? #a1a1aa : #52525b;
+                            font-size: 13px; font-weight: 600;
+                            horizontal-alignment: center; vertical-alignment: center;
+                        }
+                        TouchArea { clicked => { root.apply-time-picker(true); } }
+                    }
+                    Rectangle {
+                        horizontal-stretch: 1;
+                        height: 44px;
+                        border-radius: 13px;
+                        background: root.dark-mode ? #202026 : #f4f4f5;
+                        Text {
+                            text: "Cancel";
+                            color: root.dark-mode ? #d4d4d8 : #52525b;
+                            font-size: 13px; font-weight: 600;
+                            horizontal-alignment: center; vertical-alignment: center;
+                        }
+                        TouchArea { clicked => { root.show-time-picker = false; } }
+                    }
+                    Rectangle {
+                        horizontal-stretch: 1.4;
+                        height: 44px;
+                        border-radius: 13px;
+                        background: Theme.selected-bg;
+                        border-width: 1px;
+                        border-color: Theme.selected-border;
+                        Text {
+                            text: "Set time";
+                            color: Theme.selected-fg;
+                            font-size: 13px; font-weight: 700;
+                            horizontal-alignment: center; vertical-alignment: center;
+                        }
+                        TouchArea { clicked => { root.apply-time-picker(false); } }
+                    }
+                }
+            }
+        }
+    }
+
+    // Combined Welcome Onboarding (first launch) + Quick 1.2s Splash (repeat launches)
+    if root.show-welcome : Rectangle {
+        x: 0;
+        y: 0;
+        width: parent.width;
+        height: parent.height;
+        background: Theme.bg;
+
+        Timer {
+            interval: 1200ms;
+            running: root.show-welcome && !root.is-first-launch;
+            triggered => {
+                root.show-welcome = false;
+            }
+        }
+
+        // Subtle tap-to-skip on repeat splash
+        if !root.is-first-launch : TouchArea {
+            clicked => { root.show-welcome = false; }
+        }
+
+        VerticalLayout {
+            padding-left: 28px;
+            padding-right: 28px;
+            alignment: center;
+            spacing: 20px;
+
+            // Brand badge
+            HorizontalLayout {
+                alignment: center;
+                Rectangle {
+                    width: 82px;
+                    height: 82px;
+                    border-radius: 28px;
+                    background: #22c55e1e;
+                    border-width: 1px;
+                    border-color: #22c55e55;
+                    drop-shadow-blur: 24px;
+                    drop-shadow-color: #22c55e28;
+
+                    Path {
+                        x: 22px;
+                        y: 22px;
+                        width: 38px;
+                        height: 38px;
+                        viewbox-x: 0;
+                        viewbox-y: 0;
+                        viewbox-width: 24;
+                        viewbox-height: 24;
+                        commands: "M 12 2.5 L 14.4 9.6 L 21.5 12 L 14.4 14.4 L 12 21.5 L 9.6 14.4 L 2.5 12 L 9.6 9.6 Z";
+                        stroke: Theme.accent-green;
+                        stroke-width: 2px;
+                        stroke-line-cap: round;
+                        stroke-line-join: round;
+                        fill: #22c55e30;
+                    }
+                }
+            }
+
+            VerticalLayout {
+                spacing: 6px;
+                Text {
+                    text: "Improved";
+                    color: Theme.text-primary;
+                    font-size: 34px;
+                    font-weight: 800;
+                    horizontal-alignment: center;
+                }
+                Text {
+                    text: root.is-first-launch
+                        ? "Build better habits, one day at a time."
+                        : "Welcome back.";
+                    color: Theme.text-muted;
+                    font-size: 14px;
+                    font-weight: 500;
+                    horizontal-alignment: center;
+                }
+            }
+
+            // First-time highlights
+            if root.is-first-launch : VerticalLayout {
+                spacing: 10px;
+                padding-top: 8px;
+
+                Rectangle {
+                    height: 48px;
+                    border-radius: 16px;
+                    background: Theme.surface;
+                    border-width: 1px;
+                    border-color: Theme.border;
+                    HorizontalLayout {
+                        padding-left: 16px;
+                        padding-right: 16px;
+                        spacing: 12px;
+                        Rectangle { width: 8px; height: 8px; border-radius: 4px; y: 20px; background: #22c55e; }
+                        Text { text: "Daily timeline, streaks & freeze protection"; color: Theme.text-primary; font-size: 13px; font-weight: 600; vertical-alignment: center; }
+                    }
+                }
+
+                Rectangle {
+                    height: 48px;
+                    border-radius: 16px;
+                    background: Theme.surface;
+                    border-width: 1px;
+                    border-color: Theme.border;
+                    HorizontalLayout {
+                        padding-left: 16px;
+                        padding-right: 16px;
+                        spacing: 12px;
+                        Rectangle { width: 8px; height: 8px; border-radius: 4px; y: 20px; background: #38bdf8; }
+                        Text { text: "Stats, mood history & calendar heatmap"; color: Theme.text-primary; font-size: 13px; font-weight: 600; vertical-alignment: center; }
+                    }
+                }
+
+                Rectangle {
+                    height: 48px;
+                    border-radius: 16px;
+                    background: Theme.surface;
+                    border-width: 1px;
+                    border-color: Theme.border;
+                    HorizontalLayout {
+                        padding-left: 16px;
+                        padding-right: 16px;
+                        spacing: 12px;
+                        Rectangle { width: 8px; height: 8px; border-radius: 4px; y: 20px; background: #a78bfa; }
+                        Text { text: "Private offline backup & daily reminders"; color: Theme.text-primary; font-size: 13px; font-weight: 600; vertical-alignment: center; }
+                    }
+                }
+            }
+
+            if root.is-first-launch : Rectangle {
+                height: 52px;
+                border-radius: 18px;
+                background: gs-touch.pressed ? Theme.selected-pressed : Theme.selected-bg;
+                drop-shadow-blur: 10px;
+                drop-shadow-offset-y: 3px;
+                drop-shadow-color: Theme.shadow-color;
+
+                Text {
+                    text: "Get Started";
+                    color: Theme.selected-fg;
+                    font-size: 15px;
+                    font-weight: 700;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+
+                gs-touch := TouchArea {
+                    clicked => { root.finish-onboarding(); }
+                }
+            }
+        }
+    }
+
+    // Privacy Policy & Open-Source Licenses Modals (extracted to ui/about_modals.slint)
+    if root.show-privacy-modal : PrivacyPolicyModal {
+        close => { root.show-privacy-modal = false; }
+    }
+
+    if root.show-licenses-modal : LicensesModal {
+        close => { root.show-licenses-modal = false; }
+    }
+    }
+}

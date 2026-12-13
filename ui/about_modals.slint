@@ -1,0 +1,203 @@
+import { ScrollView } from "std-widgets.slint";
+import { Theme } from "./theme.slint";
+
+export component PrivacyPolicyModal inherits Rectangle {
+    callback close();
+
+    x: 0;
+    y: 0;
+    width: 100%;
+    height: 100%;
+    background: #00000099;
+
+    TouchArea {
+        clicked => { root.close(); }
+    }
+
+    Rectangle {
+        width: parent.width - 36px;
+        x: 18px;
+        y: (parent.height - self.height) / 2;
+        height: 360px;
+        border-radius: Theme.radius-xl;
+        background: Theme.surface-modal;
+        border-width: 1px;
+        border-color: Theme.border;
+
+        TouchArea {}
+
+        VerticalLayout {
+            padding: 20px;
+            spacing: 10px;
+
+            Text {
+                text: "Privacy Policy";
+                color: Theme.text-primary;
+                font-size: 18px;
+                font-weight: 800;
+            }
+            Text {
+                text: "Last updated: December 2026  ·  com.app.improved";
+                color: Theme.text-muted;
+                font-size: 10px;
+                font-weight: 600;
+            }
+
+            ScrollView {
+                vertical-stretch: 1;
+                VerticalLayout {
+                    spacing: 8px;
+                    padding-right: 4px;
+                    Text {
+                        text: "1. Zero Data Collection\nImproved does not collect, sell, upload, or share any personal data, analytics, crash logs, or telemetry. There are no ads and no INTERNET permission.";
+                        color: Theme.text-secondary;
+                        font-size: 12px;
+                        wrap: word-wrap;
+                    }
+                    Text {
+                        text: "2. Local-Only Storage\nAll habits, streaks, mood logs, and daily notes stay strictly on your device in private app storage. Automatic cloud backup and device-to-device extraction are disabled.";
+                        color: Theme.text-secondary;
+                        font-size: 12px;
+                        wrap: word-wrap;
+                    }
+                    Text {
+                        text: "3. Permissions Used\n• Notifications (POST_NOTIFICATIONS): only to deliver your scheduled habit reminders.\n• Vibration (VIBRATE): optional haptic tick on check-in.\n• Boot Completed: restores reminders after restart.";
+                        color: Theme.text-secondary;
+                        font-size: 12px;
+                        wrap: word-wrap;
+                    }
+                    Text {
+                        text: "4. Backups & Sharing\nExport, Import, and Share features run only when you tap them. Weekly auto-backup writes a local TSV copy to Downloads/Improved.";
+                        color: Theme.text-secondary;
+                        font-size: 12px;
+                        wrap: word-wrap;
+                    }
+                }
+            }
+
+            Rectangle {
+                height: 40px;
+                border-radius: 12px;
+                background: Theme.selected-bg;
+                Text {
+                    text: "Close";
+                    color: Theme.selected-fg;
+                    font-size: 13px;
+                    font-weight: 700;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+                TouchArea {
+                    clicked => { root.close(); }
+                }
+            }
+        }
+    }
+}
+
+export component LicensesModal inherits Rectangle {
+    callback close();
+
+    x: 0;
+    y: 0;
+    width: 100%;
+    height: 100%;
+    background: #00000099;
+
+    TouchArea {
+        clicked => { root.close(); }
+    }
+
+    Rectangle {
+        width: parent.width - 36px;
+        x: 18px;
+        y: (parent.height - self.height) / 2;
+        height: 400px;
+        border-radius: Theme.radius-xl;
+        background: Theme.surface-modal;
+        border-width: 1px;
+        border-color: Theme.border;
+
+        TouchArea {}
+
+        VerticalLayout {
+            padding: 20px;
+            spacing: 10px;
+
+            Text {
+                text: "Licenses & Credits";
+                color: Theme.text-primary;
+                font-size: 18px;
+                font-weight: 800;
+            }
+            Text {
+                text: "Technologies powering Improved v1.0 beta";
+                color: Theme.text-muted;
+                font-size: 11px;
+                font-weight: 500;
+            }
+
+            ScrollView {
+                vertical-stretch: 1;
+                VerticalLayout {
+                    spacing: 8px;
+                    padding-right: 4px;
+
+                    for item in [
+                        { name: "Slint UI (1.19)", desc: "Cross-platform native UI toolkit", lic: "GPL-3.0 / Royalty-free / Commercial" },
+                        { name: "Rust (Edition 2021)", desc: "Core app logic, stats & persistence", lic: "MIT / Apache-2.0" },
+                        { name: "android-activity (0.6)", desc: "NativeActivity Android lifecycle bridge", lic: "MIT / Apache-2.0" },
+                        { name: "jni (0.22)", desc: "Rust ↔ Android Java interop", lic: "MIT / Apache-2.0" },
+                        { name: "Poppins Font Family", desc: "Bundled app & logo typography (ITF)", lic: "SIL Open Font License 1.1" },
+                        { name: "Android SDK / AlarmManager", desc: "Notifications, SAF backup & haptics", lic: "Apache-2.0" },
+                    ] : Rectangle {
+                        border-radius: 12px;
+                        background: Theme.surface-muted;
+                        border-width: 1px;
+                        border-color: Theme.border;
+
+                        VerticalLayout {
+                            padding: 10px;
+                            spacing: 2px;
+                            Text {
+                                text: item.name;
+                                color: Theme.text-primary;
+                                font-size: 12px;
+                                font-weight: 700;
+                            }
+                            Text {
+                                text: item.desc;
+                                color: Theme.text-muted;
+                                font-size: 10px;
+                                font-weight: 500;
+                            }
+                            Text {
+                                text: item.lic;
+                                color: Theme.accent-green;
+                                font-size: 10px;
+                                font-weight: 700;
+                            }
+                        }
+                    }
+                }
+            }
+
+            Rectangle {
+                height: 40px;
+                border-radius: 12px;
+                background: Theme.selected-bg;
+                Text {
+                    text: "Close";
+                    color: Theme.selected-fg;
+                    font-size: 13px;
+                    font-weight: 700;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+                TouchArea {
+                    clicked => { root.close(); }
+                }
+            }
+        }
+    }
+}

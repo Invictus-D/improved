@@ -1,0 +1,226 @@
+import "./fonts/Poppins-Regular.ttf";
+import "./fonts/Poppins-Medium.ttf";
+import "./fonts/Poppins-SemiBold.ttf";
+import "./fonts/Poppins-Bold.ttf";
+import "./fonts/Poppins-ExtraBold.ttf";
+
+// Design System Global: colors, fixed category colors, spacing, radii & typography
+export global Theme {
+    in property <bool> dark-mode: true;
+
+    // Core Palette
+    out property <color> bg: root.dark-mode ? #0e0e11 : #f8f7f5;
+    out property <color> surface: root.dark-mode ? #151519 : #ffffff;
+    out property <color> surface-modal: root.dark-mode ? #16161a : #ffffff;
+    out property <color> surface-muted: root.dark-mode ? #202026 : #ececef;
+    out property <color> surface-done: root.dark-mode ? #141418 : #f1f1f4;
+    out property <color> border: root.dark-mode ? #24242a : #e4e4e7;
+    out property <color> border-strong: root.dark-mode ? #3f3f46 : #d4d4d8;
+
+    out property <color> text-primary: root.dark-mode ? #fafafa : #09090b;
+    out property <color> text-done: root.dark-mode ? #d8d8de : #3f3f46;
+    out property <color> text-secondary: root.dark-mode ? #d4d4d8 : #27272a;
+    out property <color> text-muted: root.dark-mode ? #a1a1aa : #52525b;
+    out property <color> on-primary: root.dark-mode ? #09090b : #f8fafc;
+    // Dark: translucent glass pearl white | Light: crisp elevated ink charcoal
+    out property <color> selected-bg: root.dark-mode ? #d9dfe84a : #18181b;
+    out property <color> selected-pressed: root.dark-mode ? #d9dfe862 : #27272a;
+    out property <color> selected-border: transparent;
+    out property <color> selected-fg: root.dark-mode ? #fafafa : #fafafa;
+    out property <color> shadow-color: root.dark-mode ? #00000060 : #00000022;
+
+    // Semantic Status Colors
+    out property <color> accent-green: #22c55e;
+    out property <color> accent-amber: #f59e0b;
+    out property <color> accent-red: #ef4444;
+
+    // Fixed Category Colors (consistent across cards, badges & edit sheet)
+    out property <color> cat-health: #22c55e;
+    out property <color> cat-study: #38bdf8;
+    out property <color> cat-work: #f59e0b;
+    out property <color> cat-mind: #a78bfa;
+    out property <color> cat-general: #94a3b8;
+
+    public pure function category-color(cat: int) -> color {
+        return cat == 0 ? #22c55e
+            : cat == 1 ? #38bdf8
+            : cat == 2 ? #f59e0b
+            : cat == 3 ? #a78bfa
+            : #94a3b8;
+    }
+
+    public pure function category-tint(cat: int) -> color {
+        return cat == 0 ? #22c55e22
+            : cat == 1 ? #38bdf822
+            : cat == 2 ? #f59e0b22
+            : cat == 3 ? #a78bfa22
+            : #94a3b822;
+    }
+
+    // Single source of truth for task card / icon accent color (matches TimelineRow & Edit swatch)
+    public pure function icon-color(icon-id: int) -> color {
+        return icon-id == 0 ? #fbbf24 // Amber (Sunrise)
+            : icon-id == 1 ? #38bdf8 // Sky (Book/Study)
+            : icon-id == 2 ? #fb7185 // Coral (Run/Cardio)
+            : icon-id == 3 ? #22d3ee // Cyan (Water)
+            : icon-id == 4 ? #fb923c // Orange (Workout)
+            : icon-id == 5 ? #a78bfa // Lavender (Mind/No Sex)
+            : icon-id == 6 ? #34d399 // Emerald (Work/Code)
+            : icon-id == 7 ? #818cf8 // Indigo (Sleep/Moon)
+            : (root.dark-mode ? #fafafa : #09090b); // White/Black (No Sugar / override 8)
+    }
+
+    // Unique curated accent palette (0..=13) so every default habit has its own distinct color
+    public pure function habit-color(color-id: int, icon-id: int) -> color {
+        return color-id == 0 ? #fbbf24  // Amber (Wake Up 4am)
+            : color-id == 1 ? #22d3ee   // Cyan (Drink 4L Water)
+            : color-id == 2 ? #fb7185   // Coral (Running 30min)
+            : color-id == 3 ? #2dd4bf   // Mint (Walking 1hr)
+            : color-id == 4 ? #fb923c   // Orange (Exercise 30min)
+            : color-id == 5 ? #a78bfa   // Lavender (Meditation 15min)
+            : color-id == 6 ? #f43f5e   // Rose (No Sugar)
+            : color-id == 7 ? #a3e635   // Lime (No Junk Food)
+            : color-id == 8 ? #94a3b8   // Slate (No Alcohol)
+            : color-id == 9 ? #e879f9   // Fuchsia (No Sex)
+            : color-id == 10 ? #38bdf8  // Sky (30 Min Book Read)
+            : color-id == 11 ? #c084fc  // Violet (Write Journal)
+            : color-id == 12 ? #34d399  // Emerald (3hrs Screen Time)
+            : color-id == 13 ? #818cf8  // Indigo (Sleep 7-8 Hours)
+            : root.icon-color(icon-id);
+    }
+
+    public pure function icon-bg(icon-id: int) -> color {
+        return icon-id == 8
+            ? (root.dark-mode ? #ffffff20 : #09090b14)
+            : root.icon-color(icon-id).with-alpha(0.14);
+    }
+
+    public pure function icon-card-tint(icon-id: int) -> color {
+        return icon-id == 8
+            ? (root.dark-mode ? #ffffff12 : #09090b0c)
+            : root.icon-color(icon-id).with-alpha(0.085);
+    }
+
+    public pure function icon-card-border(icon-id: int) -> color {
+        return icon-id == 8
+            ? (root.dark-mode ? #ffffff36 : #09090b28)
+            : root.icon-color(icon-id).with-alpha(0.25);
+    }
+
+    // Spacing Tokens
+    out property <length> space-xs: 4px;
+    out property <length> space-sm: 8px;
+    out property <length> space-md: 12px;
+    out property <length> space-lg: 16px;
+    out property <length> space-xl: 20px;
+
+    // Corner Radius Tokens
+    out property <length> radius-sm: 10px;
+    out property <length> radius-md: 14px;
+    out property <length> radius-lg: 18px;
+    out property <length> radius-xl: 24px;
+    out property <length> radius-pill: 26px;
+
+    // Typography Tokens
+    out property <string> font-family: "Poppins";
+    out property <length> font-xs: 10px;
+    out property <length> font-sm: 11px;
+    out property <length> font-md: 13px;
+    out property <length> font-lg: 15px;
+    out property <length> font-xl: 20px;
+    out property <length> font-title: 28px;
+    out property <length> font-hero: 38px;
+}
+
+export struct HabitItem {
+    color-id: int,
+    id: int,
+    title: string,
+    group-header: string,
+    completed: bool,
+    skipped: bool,
+    tap-count: int,
+    target-count: int,
+    step-ring-path: string,
+    show-now-marker: bool,
+    show-now-after: bool,
+    streak: int,
+    category: int,
+    category-label: string,
+    slot: int,
+    slot-label: string,
+    time-label: string,
+    custom-time: string,
+    icon-id: int,
+    is-last: bool,
+    freq: int,
+    freq-label: string,
+    d0: bool,
+    d1: bool,
+    d2: bool,
+    d3: bool,
+    d4: bool,
+    d5: bool,
+    d6: bool,
+}
+
+export struct WeekDayItem {
+    day-offset: int,
+    letter: string,
+    day-num: string,
+    is-today: bool,
+    is-selected: bool,
+    has-done: bool,
+    all-done: bool,
+}
+
+export struct HeatmapCell {
+    level: int, // 0=future/neutral, 1=red (<50% incl 0%), 2=orange (50-99%), 3=green (100%)
+    day-num: string,
+    date-str: string,
+    done-count: int,
+    in-month: bool,
+    is-future: bool,
+    is-today: bool,
+}
+
+export struct DailyBarItem {
+    label: string,
+    date-str: string,
+    done-count: int,
+    due-count: int,
+    percent: int,  // 0..=100
+    level: int,    // 0=none, 1=red, 2=orange, 3=green
+    is-today: bool,
+}
+
+export struct MoodBarItem {
+    label: string,
+    date-str: string,
+    mood: int,     // 0=none, 1=Low, 2=Okay, 3=Good, 4=Great
+    percent: int,  // 0, 25, 50, 75, 100
+    mood-label: string,
+    note: string,
+    is-today: bool,
+}
+
+export struct HabitStatItem {
+    title: string,
+    category: int,
+    icon-id: int,
+    rate: int,
+    rolling-7: int,
+    done-days: int,
+    due-days: int,
+    streak: int,
+}
+
+export struct DayHabitDetail {
+    title: string,
+    category: int,
+    icon-id: int,
+    completed: bool,
+    status: string,
+}
+
+// Clean neutral week day pill (no red tint)

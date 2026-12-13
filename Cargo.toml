@@ -1,0 +1,30 @@
+[package]
+name = "slint_habit_tracker"
+version = "1.0.0-beta"
+edition = "2021"
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+slint = { version = "1.19", default-features = false, features = ["std", "compat-1-2", "backend-android-activity-06", "renderer-femtovg", "renderer-software"] }
+
+[target.'cfg(target_os = "android")'.dependencies]
+jni = "0.22"
+
+[build-dependencies]
+slint-build = "1.19"
+
+[package.metadata.android]
+package = "com.app.improved"
+label = "Improved"
+build_targets = ["aarch64-linux-android"]
+
+[patch.crates-io]
+i-slint-backend-android-activity = { path = "vendor/i-slint-backend-android-activity" }
+
+[profile.release]
+opt-level = "s"
+lto = "thin"
+strip = true
+panic = "abort"

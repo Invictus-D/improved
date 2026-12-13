@@ -1,0 +1,682 @@
+import { Theme, HabitItem, WeekDayItem, HeatmapCell } from "./theme.slint";
+
+export component WeekDayPill inherits Rectangle {
+    in property <WeekDayItem> item;
+    in property <bool> dark-mode;
+    callback clicked();
+
+    horizontal-stretch: 1;
+    vertical-stretch: 0;
+    height: 70px;
+    border-radius: 16px;
+    background: root.item.is-selected
+        ? Theme.selected-bg
+        : (root.item.is-today
+            ? (root.dark-mode ? #1e1e24 : #e4e4e7)
+            : transparent);
+    border-width: root.item.is-today && !root.item.is-selected ? 1px : 0px;
+    border-color: root.dark-mode ? #3f3f46 : #a1a1aa;
+    drop-shadow-blur: root.item.is-selected ? 10px : 0px;
+    drop-shadow-offset-y: root.item.is-selected ? 3px : 0px;
+    drop-shadow-color: Theme.shadow-color;
+
+    animate background { duration: 220ms; easing: cubic-bezier(0.22, 1, 0.36, 1); }
+    animate border-color { duration: 220ms; easing: cubic-bezier(0.22, 1, 0.36, 1); }
+
+    VerticalLayout {
+        padding-top: 6px;
+        padding-bottom: 6px;
+        padding-left: 2px;
+        padding-right: 2px;
+        spacing: 3px;
+        alignment: center;
+
+        Text {
+            text: root.item.letter;
+            color: root.item.is-selected
+                ? (root.dark-mode ? #cbd5e1 : #52525b)
+                : #71717a;
+            font-size: 10px;
+            font-weight: 700;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+
+        Text {
+            text: root.item.day-num;
+            color: root.item.is-selected
+                ? Theme.selected-fg
+                : (root.dark-mode ? #e4e4e7 : #27272a);
+            font-size: 16px;
+            font-weight: root.item.is-selected || root.item.is-today ? 800 : 600;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+
+        // Tiny completion dot indicator
+        HorizontalLayout {
+            alignment: center;
+            Rectangle {
+                width: 5px;
+                height: 5px;
+                border-radius: 2.5px;
+                background: root.item.all-done ? #22c55e
+                    : root.item.has-done ? #f59e0b
+                    : transparent;
+            }
+        }
+    }
+
+    TouchArea {
+        clicked => { root.clicked(); }
+    }
+}
+
+// Structured.app-style vertical timeline row
+export component TimelineRow inherits Rectangle {
+    in property <HabitItem> habit;
+    in property <bool> dark-mode;
+    in property <bool> show-streaks: true;
+    in property <string> now-time-label: "";
+    callback toggle();
+    callback edit();
+
+    // Color matched per task icon via centralized Theme helpers
+    property <color> accent: Theme.habit-color(root.habit.color-id, root.habit.icon-id);
+    property <color> accent-bg: root.habit.color-id < 0 && root.habit.icon-id == 8
+        ? (root.dark-mode ? #ffffff20 : #09090b14)
+        : root.accent.with-alpha(0.14);
+    property <color> card-tint: root.habit.color-id < 0 && root.habit.icon-id == 8
+        ? (root.dark-mode ? #ffffff12 : #09090b0c)
+        : root.accent.with-alpha(0.085);
+    property <color> card-border: root.habit.color-id < 0 && root.habit.icon-id == 8
+        ? (root.dark-mode ? #ffffff36 : #09090b28)
+        : root.accent.with-alpha(0.25);
+
+    width: 100%;
+    height: root.habit.group-header != "" ? 106px : 80px; // extra 26px for optional group header
+    background: transparent;
+
+    // Optional Group / Folder Header (MORNING / AFTERNOON / EVENING / ANYTIME)
+    if root.habit.group-header != "" : Text {
+        x: 4px;
+        y: 2px;
+        height: 20px;
+        text: root.habit.group-header;
+        color: Theme.text-muted;
+        font-size: 10px;
+        font-weight: 800;
+        letter-spacing: 0.9px;
+        vertical-alignment: center;
+    }
+
+    // Live current-time red marker line BEFORE this row (Today only)
+    if root.habit.show-now-marker : Rectangle {
+        x: 0;
+        y: -10px;
+        width: parent.width;
+        height: 16px;
+        background: transparent;
+        z: 5;
+
+        Rectangle {
+            x: 0;
+            y: 1px;
+            width: 48px;
+            height: 14px;
+            border-radius: 7px;
+            background: #ef4444;
+
+            Text {
+                text: root.now-time-label;
+                color: #fafafa;
+                font-size: 8px;
+                font-weight: 800;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+        }
+
+        Rectangle {
+            x: 52px;
+            y: 4px;
+            width: 8px;
+            height: 8px;
+            border-radius: 4px;
+            background: #ef4444;
+        }
+
+        Rectangle {
+            x: 58px;
+            y: 7px;
+            width: parent.width - 58px;
+            height: 2px;
+            border-radius: 1px;
+            background: #ef4444;
+        }
+    }
+
+    // Live current-time red marker line AFTER the last row (when now > all scheduled habits)
+    if root.habit.show-now-after : Rectangle {
+        x: 0;
+        y: 66px;
+        width: parent.width;
+        height: 16px;
+        background: transparent;
+        z: 5;
+
+        Rectangle {
+            x: 0;
+            y: 1px;
+            width: 48px;
+            height: 14px;
+            border-radius: 7px;
+            background: #ef4444;
+
+            Text {
+                text: root.now-time-label;
+                color: #fafafa;
+                font-size: 8px;
+                font-weight: 800;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+        }
+
+        Rectangle {
+            x: 52px;
+            y: 4px;
+            width: 8px;
+            height: 8px;
+            border-radius: 4px;
+            background: #ef4444;
+        }
+
+        Rectangle {
+            x: 58px;
+            y: 7px;
+            width: parent.width - 58px;
+            height: 2px;
+            border-radius: 1px;
+            background: #ef4444;
+        }
+    }
+
+    // 1. Left Time Column (exact vertical center with 68px card -> y = 34)
+    Text {
+        x: 0;
+        y: 0;
+        width: 44px;
+        height: 68px;
+        text: root.habit.time-label;
+        color: root.dark-mode ? #71717a : #71717a;
+        font-size: 11px;
+        font-weight: 700;
+        horizontal-alignment: right;
+        vertical-alignment: center;
+    }
+
+    // 2. Connecting vertical spine line (from bottom of this node to top of next row's node)
+    if !root.habit.is-last : Rectangle {
+        x: 54px + (42px - 2px) / 2;
+        y: 55px;
+        width: 2px;
+        height: 38px;
+        background: root.dark-mode ? #27272a : #e4e4e7;
+    }
+
+    property <bool> long-press-armed: false;
+
+    Timer {
+        interval: 450ms;
+        running: root.long-press-armed;
+        triggered => {
+            root.long-press-armed = false;
+            root.edit();
+        }
+    }
+
+    // 3. Color-matched Minimal Vector SVG Icon Node (zero PNGs, zero tofu boxes)
+    Rectangle {
+        x: 54px;
+        y: 13px;
+        width: 42px;
+        height: 42px;
+        border-radius: 14px;
+        background: root.accent-bg;
+        border-width: 1.5px;
+        border-color: root.habit.completed ? root.accent : transparent;
+
+        Path {
+            x: 10px;
+            y: 10px;
+            width: 22px;
+            height: 22px;
+            viewbox-x: 0;
+            viewbox-y: 0;
+            viewbox-width: 24;
+            viewbox-height: 24;
+            commands: root.habit.icon-id == 0
+                // Sunrise (half sun + horizon)
+                ? "M 12 2 V 5 M 4.9 6.9 L 7 9 M 19.1 6.9 L 17 9 M 3 16 H 21 M 7 16 A 5 5 0 0 1 17 16 M 6 19.5 H 18"
+                : root.habit.icon-id == 1
+                // Open Book
+                ? "M 12 6 C 10 4.5 6.5 4 3 4.5 V 18.5 C 6.5 18 10 18.5 12 20 C 14 18.5 17.5 18 21 18.5 V 4.5 C 17.5 4 14 4.5 12 6 Z M 12 6 V 20"
+                : root.habit.icon-id == 2
+                // Run / Energy bolt
+                ? "M 13 2 L 4 14 H 11 L 10 22 L 20 10 H 13 Z"
+                : root.habit.icon-id == 3
+                // Water Droplet
+                ? "M 12 2.5 C 12 2.5 5 10.2 5 15 A 7 7 0 0 0 19 15 C 19 10.2 12 2.5 12 2.5 Z"
+                : root.habit.icon-id == 4
+                // Dumbbell / Workout
+                ? "M 6.5 8 V 16 M 17.5 8 V 16 M 3.5 10 V 14 M 20.5 10 V 14 M 6.5 12 H 17.5"
+                : root.habit.icon-id == 5
+                // Mind / 4-point Sparkle
+                ? "M 12 2.5 L 14.4 9.6 L 21.5 12 L 14.4 14.4 L 12 21.5 L 9.6 14.4 L 2.5 12 L 9.6 9.6 Z"
+                : root.habit.icon-id == 6
+                // Work / Code brackets
+                ? "M 8 7 L 3 12 L 8 17 M 16 7 L 21 12 L 16 17 M 14 5 L 10 19"
+                : root.habit.icon-id == 7
+                // Sleep / Crescent Moon
+                ? "M 20 14.5 A 8.5 8.5 0 1 1 9.5 4 A 6.8 6.8 0 0 0 20 14.5 Z"
+                // No Sugar / Ban circle
+                : "M 12 3 A 9 9 0 1 1 11.99 3 Z M 5.6 5.6 L 18.4 18.4";
+            stroke: root.accent;
+            stroke-width: 2px;
+            stroke-line-cap: round;
+            stroke-line-join: round;
+            fill: transparent;
+        }
+
+        icon-touch := TouchArea {
+            pointer-event(event) => {
+                if event.kind == PointerEventKind.down {
+                    root.long-press-armed = true;
+                } else if event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel {
+                    root.long-press-armed = false;
+                }
+            }
+        }
+    }
+
+    // 4. Fixed-width Habit Card — dim only the background when done, keep title readable (#d8d8de)
+    Rectangle {
+        x: 108px;
+        y: 0;
+        width: parent.width - 108px;
+        height: 68px;
+        border-radius: 18px;
+        background: card-touch.pressed || icon-touch.pressed
+            ? (root.dark-mode ? #22222a : #e4e4e7)
+            : root.habit.completed
+                ? (root.dark-mode ? #141418 : #efeff1)
+                : root.card-tint;
+        border-width: 1px;
+        border-color: root.habit.completed ? root.accent-bg : root.card-border;
+
+        animate background { duration: 150ms; easing: cubic-bezier(0.22, 1, 0.36, 1); }
+        animate border-color { duration: 150ms; easing: cubic-bezier(0.22, 1, 0.36, 1); }
+
+        // Title & Subtitle strictly left-aligned
+        Rectangle {
+            x: 16px;
+            y: 0;
+            width: parent.width - 72px;
+            height: parent.height;
+            background: transparent;
+
+            VerticalLayout {
+                width: parent.width;
+                height: parent.height;
+                alignment: center;
+                spacing: 4px;
+
+                Text {
+                    width: parent.width;
+                    text: root.habit.title;
+                    color: root.habit.completed
+                        ? (root.dark-mode ? #d8d8de : #52525b)
+                        : (root.dark-mode ? #fafafa : #09090b);
+                    font-size: 15px;
+                    font-weight: 600;
+                    horizontal-alignment: left;
+                    overflow: elide;
+                }
+
+                Text {
+                    width: parent.width;
+                    text: root.habit.skipped
+                        ? "SKIPPED  ·  Rest day"
+                        : (root.habit.target-count > 1
+                            ? (root.habit.completed
+                                ? root.habit.tap-count + "/" + root.habit.target-count + " L  ·  Tap to reset"
+                                : root.habit.tap-count + "/" + root.habit.target-count + " L")
+                            : root.habit.category-label)
+                            + (root.show-streaks && root.habit.streak > 0 ? "  ·  " + root.habit.streak + "d streak" : "");
+                    color: root.habit.completed
+                        ? (root.dark-mode ? #71717a : #71717a)
+                        : root.accent;
+                    font-size: 11px;
+                    font-weight: 600;
+                    horizontal-alignment: left;
+                    overflow: elide;
+                }
+            }
+        }
+
+        // Crisp Circular Checkbox / Multi-step Progress Arc Ring with subtle scale & fade animations
+        property <length> base-ring: root.habit.target-count > 1 ? 36px : 32px;
+        property <length> ring-size: chk-touch.pressed ? (base-ring - 4px) : base-ring;
+
+        Rectangle {
+            x: parent.width - (root.habit.target-count > 1 ? 50px : 48px) + (base-ring - ring-size) / 2;
+            y: (parent.height - ring-size) / 2;
+            width: ring-size;
+            height: ring-size;
+            border-radius: ring-size / 2;
+            background: root.habit.completed
+                ? root.accent
+                : (root.habit.target-count > 1 && root.habit.tap-count > 0
+                    ? root.accent-bg
+                    : transparent);
+            border-width: root.habit.completed ? 0px : (root.habit.target-count > 1 ? 2.5px : 2px);
+            border-color: root.habit.target-count > 1
+                ? (root.dark-mode ? #2c2c34 : #d4d4d8)
+                : root.accent;
+
+            animate width { duration: 130ms; easing: cubic-bezier(0.22, 1, 0.36, 1); }
+            animate height { duration: 130ms; easing: cubic-bezier(0.22, 1, 0.36, 1); }
+            animate x { duration: 130ms; easing: cubic-bezier(0.22, 1, 0.36, 1); }
+            animate y { duration: 130ms; easing: cubic-bezier(0.22, 1, 0.36, 1); }
+            animate border-radius { duration: 130ms; easing: cubic-bezier(0.22, 1, 0.36, 1); }
+            animate background { duration: 220ms; easing: cubic-bezier(0.22, 1, 0.36, 1); }
+            animate border-color { duration: 220ms; easing: cubic-bezier(0.22, 1, 0.36, 1); }
+
+            // Real SVG progress arc for multi-step habits (e.g. 1/4, 2/4, 3/4 Water)
+            if !root.habit.completed && root.habit.target-count > 1 && root.habit.step-ring-path != "" : Path {
+                x: 0;
+                y: 0;
+                width: parent.width;
+                height: parent.height;
+                viewbox-x: 0;
+                viewbox-y: 0;
+                viewbox-width: 36;
+                viewbox-height: 36;
+                commands: root.habit.step-ring-path;
+                stroke: root.accent;
+                stroke-width: 2.5px;
+                stroke-line-cap: round;
+                fill: transparent;
+            }
+
+            Text {
+                text: "✓";
+                color: root.habit.icon-id == 8 && !root.dark-mode ? #fafafa : #09090b;
+                opacity: root.habit.completed ? 1.0 : 0.0;
+                font-size: 16px;
+                font-weight: 800;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+
+                animate opacity { duration: 200ms; easing: cubic-bezier(0.22, 1, 0.36, 1); }
+            }
+
+            if !root.habit.completed && !root.habit.skipped && root.habit.target-count > 1 : Text {
+                text: root.habit.tap-count + "/" + root.habit.target-count;
+                color: root.accent;
+                font-size: 10px;
+                font-weight: 800;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+
+            if root.habit.skipped : Text {
+                text: "—";
+                color: Theme.text-muted;
+                font-size: 16px;
+                font-weight: 800;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+
+            chk-touch := TouchArea {
+                clicked => { root.toggle(); }
+            }
+        }
+    }
+
+    // Clean Long-press TouchArea over the card body (excludes checkbox ring on the right)
+    card-touch := TouchArea {
+        x: 108px;
+        y: 0;
+        width: parent.width - 166px;
+        height: 68px;
+
+        pointer-event(event) => {
+            if event.kind == PointerEventKind.down {
+                root.long-press-armed = true;
+            } else if event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel {
+                root.long-press-armed = false;
+            }
+        }
+    }
+}
+
+export component SettingsToggleRow inherits Rectangle {
+    in property <string> title;
+    in property <string> subtitle;
+    in property <bool> checked;
+    in property <bool> dark-mode;
+    callback toggled();
+
+    height: 54px;
+    background: transparent;
+
+    HorizontalLayout {
+        alignment: space-between;
+        spacing: 12px;
+
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: 2px;
+
+            Text {
+                text: root.title;
+                color: Theme.text-primary;
+                font-size: 14px;
+                font-weight: 600;
+                horizontal-alignment: left;
+                overflow: elide;
+            }
+            if root.subtitle != "" : Text {
+                text: root.subtitle;
+                color: Theme.text-muted;
+                font-size: 11px;
+                font-weight: 500;
+                horizontal-alignment: left;
+                overflow: elide;
+            }
+        }
+
+        Rectangle {
+            width: 46px;
+            height: 26px;
+            border-radius: 13px;
+            y: 14px;
+            background: root.checked
+                ? Theme.accent-green
+                : (root.dark-mode ? #2c2c34 : #d4d4d8);
+
+            animate background { duration: 180ms; easing: cubic-bezier(0.22, 1, 0.36, 1); }
+
+            Rectangle {
+                x: root.checked ? 22px : 3px;
+                y: 3px;
+                width: 20px;
+                height: 20px;
+                border-radius: 10px;
+                background: #e2e8f0;
+
+                animate x { duration: 180ms; easing: cubic-bezier(0.22, 1, 0.36, 1); }
+            }
+        }
+    }
+
+    TouchArea {
+        clicked => { root.toggled(); }
+    }
+}
+
+export component PillTab inherits Rectangle {
+    in property <int> icon-kind; // 0 = Tasks, 1 = Stats, 2 = Settings, 3 = Daily Note, 4 = Add (+)
+    in property <bool> active;
+    in property <bool> dark-mode;
+    callback clicked();
+
+    horizontal-stretch: 1;
+    height: 54px;
+    border-radius: 27px;
+    background: root.active
+        ? (root.dark-mode ? #32323d : #18181b)
+        : (tab-touch.pressed ? (root.dark-mode ? #2a2a34 : #f4f4f5) : transparent);
+    border-width: 0px;
+    border-color: transparent;
+
+    animate background { duration: 220ms; easing: cubic-bezier(0.22, 1, 0.36, 1); }
+
+    Path {
+        width: tab-touch.pressed ? 19px : (root.active ? 25px : 23px);
+        height: tab-touch.pressed ? 19px : (root.active ? 25px : 23px);
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        viewbox-x: 0;
+        viewbox-y: 0;
+        viewbox-width: 24;
+        viewbox-height: 24;
+        commands: root.icon-kind == 0
+            ? "M 9 6 H 20 M 9 12 H 20 M 9 18 H 20 M 4 6 H 4.01 M 4 12 H 4.01 M 4 18 H 4.01"
+            : root.icon-kind == 1
+            ? "M 5 20 V 14 M 12 20 V 6 M 19 20 V 10"
+            : root.icon-kind == 3
+            ? "M 12 20 H 21 M 16.5 3.5 A 2.12 2.12 0 0 1 19.5 6.5 L 7 19 L 3 20 L 4 16 Z"
+            : root.icon-kind == 4
+            ? "M 12 5 V 19 M 5 12 H 19"
+            : "M 12 9 A 3 3 0 1 1 11.99 9 Z M 19.4 15 A 1.65 1.65 0 0 0 19.73 16.82 L 19.79 16.88 A 2 2 0 1 1 16.96 19.71 L 16.9 19.65 A 1.65 1.65 0 0 0 15.08 19.32 A 1.65 1.65 0 0 0 14 20.83 V 21 A 2 2 0 1 1 10 21 V 20.91 A 1.65 1.65 0 0 0 8.92 19.4 A 1.65 1.65 0 0 0 7.1 19.73 L 7.04 19.79 A 2 2 0 1 1 4.21 16.96 L 4.27 16.9 A 1.65 1.65 0 0 0 4.6 15.08 A 1.65 1.65 0 0 0 3.09 14 H 3 A 2 2 0 1 1 3 10 H 3.09 A 1.65 1.65 0 0 0 4.6 8.92 A 1.65 1.65 0 0 0 4.27 7.1 L 4.21 7.04 A 2 2 0 1 1 7.04 4.21 L 7.1 4.27 A 1.65 1.65 0 0 0 8.92 4.6 H 9 A 1.65 1.65 0 0 0 10 3.09 V 3 A 2 2 0 1 1 14 3 V 3.09 A 1.65 1.65 0 0 0 15 4.6 A 1.65 1.65 0 0 0 16.82 4.27 L 16.88 4.21 A 2 2 0 1 1 19.71 7.04 L 19.65 7.1 A 1.65 1.65 0 0 0 19.32 8.92 V 9 A 1.65 1.65 0 0 0 20.83 10 H 21 A 2 2 0 1 1 21 14 H 20.91 A 1.65 1.65 0 0 0 19.4 15 Z";
+        stroke: root.active
+            ? #fafafa
+            : (root.dark-mode ? #a1a1aa : #52525b);
+        stroke-width: root.active ? 2.4px : 2.1px;
+        stroke-line-cap: round;
+        stroke-line-join: round;
+        fill: transparent;
+
+        animate width { duration: 220ms; easing: cubic-bezier(0.22, 1, 0.36, 1); }
+        animate height { duration: 220ms; easing: cubic-bezier(0.22, 1, 0.36, 1); }
+        animate stroke { duration: 200ms; easing: cubic-bezier(0.22, 1, 0.36, 1); }
+    }
+
+    tab-touch := TouchArea {
+        clicked => { root.clicked(); }
+    }
+}
+
+export component HeatTile inherits Rectangle {
+    in property <HeatmapCell> cell;
+    in property <bool> dark-mode;
+    callback clicked();
+
+    horizontal-stretch: 1;
+    height: 38px;
+    border-radius: 10px;
+    background: !root.cell.in-month
+        ? transparent
+        : root.cell.level == 4 ? #ef444426
+        : root.cell.level == 3 ? #22c55e8a
+        : root.cell.level == 2 ? #22c55e52
+        : root.cell.level == 1 ? #22c55e28
+        : (root.dark-mode ? #1c1c20 : #e4e4e7);
+    border-width: root.cell.in-month && root.cell.is-today ? 2px : 0px;
+    border-color: root.dark-mode ? #fafafa : #09090b;
+
+    if root.cell.in-month : Text {
+        text: root.cell.day-num;
+        color: root.dark-mode
+            ? (root.cell.level == 4 ? #f87171
+                : root.cell.level == 3 ? #fafafa
+                : root.cell.level == 2 ? #86efac
+                : root.cell.level == 1 ? #4ade80
+                : #71717a)
+            : (root.cell.level == 4 ? #b91c1c
+                : root.cell.level == 3 ? #052e16
+                : root.cell.level == 2 ? #14532d
+                : root.cell.level == 1 ? #166534
+                : #71717a);
+        font-size: 12px;
+        font-weight: root.cell.is-today || root.cell.level > 0 ? 700 : 500;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+
+    if root.cell.in-month : TouchArea {
+        clicked => { root.clicked(); }
+    }
+}
+
+export component IconSwatch inherits Rectangle {
+    in property <color> swatch;
+    in property <bool> active;
+    in property <bool> dark-mode;
+    callback clicked();
+
+    width: 26px;
+    height: 26px;
+    border-radius: 13px;
+    background: root.swatch;
+    border-width: root.active ? 2.5px : 1px;
+    border-color: root.active
+        ? (root.dark-mode ? #fafafa : #09090b)
+        : transparent;
+
+    TouchArea {
+        clicked => { root.clicked(); }
+    }
+}
+
+export component ChoiceChip inherits Rectangle {
+    in property <string> label;
+    in property <bool> active;
+    in property <bool> dark-mode;
+    callback clicked();
+
+    height: Math.max(32px, lbl.preferred-height + 12px);
+    width: lbl.preferred-width + 24px;
+    border-radius: 16px;
+    background: root.active
+        ? Theme.selected-bg
+        : (root.dark-mode ? #1e1e24 : #f4f4f5);
+    drop-shadow-blur: root.active ? 8px : 0px;
+    drop-shadow-offset-y: root.active ? 2px : 0px;
+    drop-shadow-color: Theme.shadow-color;
+
+    animate background { duration: 200ms; easing: cubic-bezier(0.22, 1, 0.36, 1); }
+
+    lbl := Text {
+        width: parent.width;
+        height: parent.height;
+        text: root.label;
+        color: root.active
+            ? Theme.selected-fg
+            : (root.dark-mode ? #a1a1aa : #52525b);
+        font-size: 11px;
+        font-weight: 700;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+
+    TouchArea {
+        clicked => { root.clicked(); }
+    }
+}
+
