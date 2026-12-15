@@ -155,6 +155,16 @@ public class ReminderActionReceiver extends BroadcastReceiver {
                     newHist.append(today).append(':').append(newCount);
                 }
                 f[6] = newHist.toString();
+                if (!f[7].isEmpty()) {
+                    StringBuilder newSkips = new StringBuilder();
+                    String todayStr = String.valueOf(today);
+                    for (String sk : f[7].split(",")) {
+                        if (sk.isEmpty() || sk.equals(todayStr)) continue;
+                        if (newSkips.length() > 0) newSkips.append(',');
+                        newSkips.append(sk);
+                    }
+                    f[7] = newSkips.toString();
+                }
                 lines[i] = String.join("\t", f);
                 modified = true;
                 break;

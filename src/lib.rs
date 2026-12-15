@@ -194,11 +194,13 @@ struct AppState {
     heatmap_expanded: bool,
     graph_days: i32, // 7, 14, 30, or 0 (All)
     selected_day: i64,
+    last_today: i64,
     selected_cal_day: i64, // day tapped in Stats calendar (0 = none)
+    note_edit_day: i64,    // day currently being edited in Daily Note sheet (0 = selected_day)
     cal_year: i64,
     cal_month: u64, // 1..=12
-    /// Intentionally in-memory only for the 4s undo toast; deletes persist immediately to disk.
-    last_deleted: Option<(usize, Habit)>,
+    /// Intentionally in-memory queue (up to 5 recent deletes) for the 5s undo toast.
+    last_deleted: Vec<(usize, Habit)>,
     /// Lazy Stats cache flag: avoids recomputing heatmap/bars/insights on every Timeline tap.
     stats_dirty: bool,
     /// Daily mood (0=none, 1=Low, 2=Okay, 3=Good, 4=Great) & 1-line note per epoch day.
@@ -463,6 +465,28 @@ fn format_short_date(day: i64) -> String {
         .copied()
         .unwrap_or("Mon");
     format!("{wd}, {d} {mo}")
+}
+
+/// Parses a `YYYY-MM-DD` string into an epoch day.
+fn parse_epoch_day(date_str: &str) -> Option<i64> {
+    let mut parts = date_str.split('-');
+    let (Some(ys), Some(ms), Some(ds)) = (parts.next(), parts.next(), parts.next()) else {
+        return None;
+    };
+    let (Ok(y), Ok(m), Ok(d)) = (ys.parse::<i64>(), ms.parse::<u64>(), ds.parse::<u64>()) else {
+        return None;
+    };
+    Some(days_from_civil(y, m, d))
+}
+
+fn mood_name(m: i32) -> &'static str {
+    match m {
+        1 => "Low",
+        2 => "Okay",
+        3 => "Good",
+        4 => "Great",
+        _ => "No mood",
+    }
 }
 
 /// Builds an SVG arc path for a large 180-degree half-ring gauge
@@ -749,6 +773,41 @@ fn get_android_utc_offset_secs(_: Option<&()>) -> i64 {
     19_800
 }
 
+#[cfg(target_os = "android")]
+fn get_android_week_start_sun(app: Option<&slint::android::AndroidApp>) -> bool {
+    let Some(app) = app else { return false };
+    let vm_ptr = app.vm_as_ptr() as *mut jni::sys::JavaVM;
+    let act_ptr = app.activity_as_ptr() as jni::sys::jobject;
+    if vm_ptr.is_null() || act_ptr.is_null() {
+        return false;
+    }
+    let vm = unsafe { jni::JavaVM::from_raw(vm_ptr) };
+    let out = vm.attach_current_thread(|env| -> jni::errors::Result<bool> {
+        env.with_local_frame(4, |env| -> jni::errors::Result<bool> {
+            let activity = unsafe { jni::objects::JObject::from_raw(env, act_ptr) };
+            let res = env.call_method(
+                &activity,
+                jni::jni_str!("isWeekStartSunday"),
+                jni::jni_sig!("()Z"),
+                &[],
+            );
+            std::mem::forget(activity);
+            if let Ok(val) = res {
+                if let Ok(b) = val.z() {
+                    return Ok(b);
+                }
+            }
+            Ok(false)
+        })
+    });
+    out.unwrap_or(false)
+}
+
+#[cfg(not(target_os = "android"))]
+fn get_android_week_start_sun(_: Option<&()>) -> bool {
+    false
+}
+
 fn save_habits(
     path: Option<&Path>,
     habits: &[Habit],
@@ -848,6 +907,20 @@ fn file_mtime(path: Option<&Path>) -> Option<SystemTime> {
     fs::metadata(path?).ok()?.modified().ok()
 }
 
+fn roll_day_if_needed(st: &mut AppState) {
+    let today = today_epoch_day();
+    if today != st.last_today {
+        if st.selected_day == st.last_today {
+            st.selected_day = today;
+        }
+        let (y, m, _) = format_epoch_day_parts(today);
+        st.cal_year = y;
+        st.cal_month = m;
+        st.last_today = today;
+        st.stats_dirty = true;
+    }
+}
+
 /// Reloads habits/notes if ReminderActionReceiver updated `habits_v2.tsv` while app was alive.
 fn reload_if_modified_externally(st: &mut AppState) {
     let cur = file_mtime(st.save_path.as_deref());
@@ -884,6 +957,11 @@ fn save_state_ref(st: &AppState) {
         ),
         &st.extra,
     );
+}
+
+fn save_and_stamp(st: &mut AppState) {
+    save_state_ref(st);
+    st.last_disk_mtime = file_mtime(st.save_path.as_deref());
 }
 
 fn seed_habits(_today: i64) -> Vec<Habit> {
@@ -1369,6 +1447,7 @@ fn cancel_habit_alarm(app: Option<&slint::android::AndroidApp>, id: i32) {
 }
 
 fn sync_ui(window: &MainWindow, state: &mut AppState) {
+    roll_day_if_needed(state);
     let today = today_epoch_day();
     let sel_day = state.selected_day;
     let (sel_y, sel_m, _sel_d) = format_epoch_day_parts(sel_day);
@@ -1420,17 +1499,20 @@ fn sync_ui(window: &MainWindow, state: &mut AppState) {
     window.set_now_time_label(SharedString::from(current_time_ist()));
     window.set_is_viewing_today(sel_day == today);
 
-    // Fixed 7-day week strip (Mon..Sun or Sun..Sat based on Settings)
+    // 12-week horizontally scrollable date strip (84 days: past 11 weeks + current week)
     let week_idx = if state.extra.week_start_sun {
         (weekday_mon_index(today) + 1) % 7
     } else {
         weekday_mon_index(today)
     };
-    let week_start = today - week_idx as i64;
+    let current_week_start = today - week_idx as i64;
+    let total_weeks = 12i64;
+    let strip_start = current_week_start - (total_weeks - 1) * 7;
+    let total_days = total_weeks * 7;
     let total_habits = state.habits.len();
-    let week_days: Vec<WeekDayItem> = (0..7i64)
+    let week_days: Vec<WeekDayItem> = (0..total_days)
         .map(|i| {
-            let day = week_start + i;
+            let day = strip_start + i;
             let (_, _, dom) = format_epoch_day_parts(day);
             let done_cnt = state
                 .habits
@@ -1449,15 +1531,17 @@ fn sync_ui(window: &MainWindow, state: &mut AppState) {
         })
         .collect();
     window.set_week_days(ModelRc::new(VecModel::from(week_days)));
+    let sel_week_idx = ((sel_day - strip_start).div_euclid(7)).clamp(0, total_weeks - 1) as i32;
+    window.set_week_scroll_index(sel_week_idx);
 
     // Day initials for the 7-day strip headers (respects week_start_sun)
-    window.set_d0_lbl(SharedString::from(day_initial(week_start)));
-    window.set_d1_lbl(SharedString::from(day_initial(week_start + 1)));
-    window.set_d2_lbl(SharedString::from(day_initial(week_start + 2)));
-    window.set_d3_lbl(SharedString::from(day_initial(week_start + 3)));
-    window.set_d4_lbl(SharedString::from(day_initial(week_start + 4)));
-    window.set_d5_lbl(SharedString::from(day_initial(week_start + 5)));
-    window.set_d6_lbl(SharedString::from(day_initial(week_start + 6)));
+    window.set_d0_lbl(SharedString::from(day_initial(current_week_start)));
+    window.set_d1_lbl(SharedString::from(day_initial(current_week_start + 1)));
+    window.set_d2_lbl(SharedString::from(day_initial(current_week_start + 2)));
+    window.set_d3_lbl(SharedString::from(day_initial(current_week_start + 3)));
+    window.set_d4_lbl(SharedString::from(day_initial(current_week_start + 4)));
+    window.set_d5_lbl(SharedString::from(day_initial(current_week_start + 5)));
+    window.set_d6_lbl(SharedString::from(day_initial(current_week_start + 6)));
 
     let total = state.habits.len() as i32;
     let completed = state
@@ -1692,15 +1776,6 @@ fn sync_ui(window: &MainWindow, state: &mut AppState) {
         )));
 
         // Mood History Graph over the same selected range (bar_days)
-        let mood_name = |m: i32| -> &'static str {
-            match m {
-                1 => "Low",
-                2 => "Okay",
-                3 => "Good",
-                4 => "Great",
-                _ => "No mood",
-            }
-        };
         let mut mood_sum = 0i32;
         let mut mood_cnt = 0i32;
         let mood_bars: Vec<MoodBarItem> = (0..bar_days)
@@ -1777,6 +1852,7 @@ fn sync_ui(window: &MainWindow, state: &mut AppState) {
                 let rate = calc_percent(done_cnt, due_cnt);
                 let rolling_7 = calc_percent(r7_done, r7_due);
                 HabitStatItem {
+                    id: h.id,
                     title: SharedString::from(h.title.as_str()),
                     category: h.category,
                     icon_id: if h.custom_icon >= 0 {
@@ -2062,6 +2138,43 @@ fn sync_ui(window: &MainWindow, state: &mut AppState) {
     window.set_daily_mood(note_mood);
     window.set_daily_note(SharedString::from(note_text));
 
+    let active_note_day = if state.note_edit_day != 0 {
+        state.note_edit_day
+    } else {
+        sel_day
+    };
+    let active_note_prefix = if active_note_day == today {
+        "Today · "
+    } else {
+        ""
+    };
+    window.set_note_edit_date_label(SharedString::from(format!(
+        "{active_note_prefix}{}",
+        format_short_date(active_note_day)
+    )));
+
+    let note_history: Vec<NoteHistoryItem> = state
+        .daily_notes
+        .iter()
+        .rev()
+        .filter(|(_, (m, text))| *m > 0 || !text.trim().is_empty())
+        .map(|(&day, (m, text))| NoteHistoryItem {
+            day_str: SharedString::from(format_epoch_day(day)),
+            date_label: SharedString::from(if day == today {
+                format!("Today · {}", format_short_date(day))
+            } else if day == today - 1 {
+                format!("Yesterday · {}", format_short_date(day))
+            } else {
+                format_short_date(day)
+            }),
+            mood: *m,
+            mood_label: SharedString::from(if *m > 0 { mood_name(*m) } else { "Note" }),
+            note: SharedString::from(text.as_str()),
+            is_selected: day == active_note_day,
+        })
+        .collect();
+    window.set_note_history(ModelRc::new(VecModel::from(note_history)));
+
     // Sync Settings toggles
     window.set_haptics_enabled(state.haptics_enabled);
     window.set_reminders_enabled(state.reminders_enabled);
@@ -2101,7 +2214,9 @@ fn android_main(app: slint::android::AndroidApp) {
     LOCAL_TZ_OFFSET_SECS.store(tz_offset, Ordering::Relaxed);
     let today = today_epoch_day();
     let (initial_habits, dark_mode, daily_notes, (haptics_enabled, reminders_enabled, water_reminders_enabled, show_streaks, show_daily_note, onboarding_done, group_by_slot), extra) = load_state(save_path.as_deref(), today);
-    let initial_show_stats = extra.default_tab == 1;
+    let mut extra = extra;
+    extra.default_tab = 0; // Always start on Today
+    extra.week_start_sun = get_android_week_start_sun(Some(&app_handle));
     let last_backup_label = get_android_last_backup(Some(&app_handle));
     let last_disk_mtime = file_mtime(save_path.as_deref());
     // Sync loaded TSV reminder prefs to Android immediately (covers freshly imported backups).
@@ -2132,10 +2247,12 @@ fn android_main(app: slint::android::AndroidApp) {
         heatmap_expanded: false,
         graph_days: 7,
         selected_day: today,
+        last_today: today,
         selected_cal_day: 0,
+        note_edit_day: 0,
         cal_year,
         cal_month,
-        last_deleted: None,
+        last_deleted: Vec::new(),
         stats_dirty: true,
         daily_notes,
         haptics_enabled,
@@ -2157,9 +2274,6 @@ fn android_main(app: slint::android::AndroidApp) {
         android_app: Some(app_handle),
     }));
 
-    if initial_show_stats {
-        window.set_show_stats(true);
-    }
     sync_ui(&window, &mut state.borrow_mut());
 
     // Welcome screen / Splash initialization
@@ -2173,7 +2287,7 @@ fn android_main(app: slint::android::AndroidApp) {
                 let mut st = state.borrow_mut();
                 st.onboarding_done = true;
                 let app_ref = st.android_app.clone();
-                save_state_ref(&st);
+                save_and_stamp(&mut st);
                 call_void_method(app_ref.as_ref(), "requestNotificationPermissionDelayed");
             }
             if let Some(w) = weak.upgrade() {
@@ -2191,7 +2305,7 @@ fn android_main(app: slint::android::AndroidApp) {
             {
                 let mut st = state.borrow_mut();
                 st.haptics_enabled = !st.haptics_enabled;
-                save_state_ref(&st);
+                save_and_stamp(&mut st);
             }
             if let Some(w) = weak.upgrade() {
                 sync_ui(&w, &mut state.borrow_mut());
@@ -2208,7 +2322,7 @@ fn android_main(app: slint::android::AndroidApp) {
                 let en = st.reminders_enabled;
                 let app_ref = st.android_app.clone();
                 set_android_reminder_flag(app_ref.as_ref(), "setRemindersEnabled", en);
-                save_state_ref(&st);
+                save_and_stamp(&mut st);
             }
             if let Some(w) = weak.upgrade() {
                 sync_ui(&w, &mut state.borrow_mut());
@@ -2225,7 +2339,7 @@ fn android_main(app: slint::android::AndroidApp) {
                 let en = st.water_reminders_enabled;
                 let app_ref = st.android_app.clone();
                 set_android_reminder_flag(app_ref.as_ref(), "setWaterRemindersEnabled", en);
-                save_state_ref(&st);
+                save_and_stamp(&mut st);
             }
             if let Some(w) = weak.upgrade() {
                 sync_ui(&w, &mut state.borrow_mut());
@@ -2239,7 +2353,7 @@ fn android_main(app: slint::android::AndroidApp) {
             {
                 let mut st = state.borrow_mut();
                 st.show_streaks = !st.show_streaks;
-                save_state_ref(&st);
+                save_and_stamp(&mut st);
             }
             if let Some(w) = weak.upgrade() {
                 sync_ui(&w, &mut state.borrow_mut());
@@ -2253,7 +2367,7 @@ fn android_main(app: slint::android::AndroidApp) {
             {
                 let mut st = state.borrow_mut();
                 st.show_daily_note = !st.show_daily_note;
-                save_state_ref(&st);
+                save_and_stamp(&mut st);
             }
             if let Some(w) = weak.upgrade() {
                 sync_ui(&w, &mut state.borrow_mut());
@@ -2273,8 +2387,11 @@ fn android_main(app: slint::android::AndroidApp) {
                     h.skipped.remove(&t);
                 }
                 st.stats_dirty = true;
-                save_state_ref(&st);
+                save_and_stamp(&mut st);
                 st.last_disk_mtime = file_mtime(st.save_path.as_deref());
+                if st.haptics_enabled {
+                    trigger_haptic(st.android_app.as_ref());
+                }
             }
             if let Some(w) = weak.upgrade() {
                 sync_ui(&w, &mut state.borrow_mut());
@@ -2294,10 +2411,10 @@ fn android_main(app: slint::android::AndroidApp) {
                 st.habits.clear();
                 st.daily_notes.clear();
                 st.selected_cal_day = 0;
-                st.last_deleted = None;
+                st.last_deleted.clear();
                 st.toast_timer = None;
                 st.stats_dirty = true;
-                save_state_ref(&st);
+                save_and_stamp(&mut st);
             }
             if let Some(w) = weak.upgrade() {
                 w.set_show_undo(false);
@@ -2326,7 +2443,7 @@ fn android_main(app: slint::android::AndroidApp) {
             {
                 let mut st = state.borrow_mut();
                 st.group_by_slot = !st.group_by_slot;
-                save_state_ref(&st);
+                save_and_stamp(&mut st);
             }
             if let Some(w) = weak.upgrade() {
                 sync_ui(&w, &mut state.borrow_mut());
@@ -2389,8 +2506,11 @@ fn android_main(app: slint::android::AndroidApp) {
                 st.daily_notes.clear();
                 st.selected_cal_day = 0;
                 st.stats_dirty = true;
-                save_state_ref(&st);
+                save_and_stamp(&mut st);
                 st.last_disk_mtime = file_mtime(st.save_path.as_deref());
+                if st.haptics_enabled {
+                    trigger_haptic(st.android_app.as_ref());
+                }
             }
             if let Some(w) = weak.upgrade() {
                 sync_ui(&w, &mut state.borrow_mut());
@@ -2441,7 +2561,7 @@ fn android_main(app: slint::android::AndroidApp) {
                 let mut st = state.borrow_mut();
                 st.dark_mode = !st.dark_mode;
                 st.stats_dirty = true;
-                save_state_ref(&st);
+                save_and_stamp(&mut st);
             }
             if let Some(w) = weak.upgrade() {
                 sync_ui(&w, &mut state.borrow_mut());
@@ -2515,18 +2635,19 @@ fn android_main(app: slint::android::AndroidApp) {
                         let mut st = state.borrow_mut();
                         st.selected_cal_day = target;
                         st.stats_dirty = true;
+                        if let Some(w) = weak.upgrade() {
+                            sync_ui(&w, &mut st);
+                        }
                     } else {
                         let mut st = state.borrow_mut();
                         st.selected_cal_day = 0;
                         st.stats_dirty = true;
                         if let Some(w) = weak.upgrade() {
+                            sync_ui(&w, &mut st);
                             w.set_selected_day_label(SharedString::from(format!(
                                 "{date_str}  ·  Upcoming"
                             )));
                         }
-                    }
-                    if let Some(w) = weak.upgrade() {
-                        sync_ui(&w, &mut state.borrow_mut());
                     }
                 }
             }
@@ -2547,9 +2668,11 @@ fn android_main(app: slint::android::AndroidApp) {
                     let today = today_epoch_day();
                     if target <= today {
                         state.borrow_mut().selected_day = target;
+                        state.borrow_mut().stats_dirty = true;
                         if let Some(w) = weak.upgrade() {
                             w.set_show_stats(false);
                             sync_ui(&w, &mut state.borrow_mut());
+                            w.set_week_scroll_seq(w.get_week_scroll_seq() + 1);
                         }
                     }
                 }
@@ -2612,12 +2735,19 @@ fn android_main(app: slint::android::AndroidApp) {
                     .any(|h| h.title.trim().to_ascii_lowercase() == title_lower);
             if title.is_empty() || is_dup {
                 if let Some(w) = weak.upgrade() {
+                    let msg = if title.is_empty() {
+                        "Enter a habit name"
+                    } else {
+                        "Habit already exists"
+                    };
+                    w.set_input_error_msg(SharedString::from(msg));
                     w.set_input_error(true);
                     let weak_timer = w.as_weak();
                     let timer = Timer::default();
-                    timer.start(TimerMode::SingleShot, Duration::from_millis(650), move || {
+                    timer.start(TimerMode::SingleShot, Duration::from_millis(2200), move || {
                         if let Some(win) = weak_timer.upgrade() {
                             win.set_input_error(false);
+                            win.set_input_error_msg(SharedString::from(""));
                         }
                     });
                     state.borrow_mut().input_error_timer = Some(timer);
@@ -2653,10 +2783,13 @@ fn android_main(app: slint::android::AndroidApp) {
                     skipped: BTreeSet::new(),
                 });
                 st.stats_dirty = true;
-                save_state_ref(&st);
+                save_and_stamp(&mut st);
                 st.last_disk_mtime = file_mtime(st.save_path.as_deref());
                 if !custom_time.is_empty() && st.reminders_enabled {
                     sync_habit_alarm(st.android_app.as_ref(), id, &title, &custom_time);
+                }
+                if st.haptics_enabled {
+                    trigger_haptic(st.android_app.as_ref());
                 }
             }
             if let Some(w) = weak.upgrade() {
@@ -2668,6 +2801,7 @@ fn android_main(app: slint::android::AndroidApp) {
                 w.set_new_habit_freq(0);
                 w.set_new_days_mask(0x7f);
                 w.set_input_error(false);
+                w.set_input_error_msg(SharedString::from(""));
                 w.set_show_add(false);
                 sync_ui(&w, &mut state.borrow_mut());
             }
@@ -2696,7 +2830,7 @@ fn android_main(app: slint::android::AndroidApp) {
                         now_skipped = true;
                     }
                     st.stats_dirty = true;
-                save_state_ref(&st);
+                save_and_stamp(&mut st);
                 }
             }
             if let Some(w) = weak.upgrade() {
@@ -2747,7 +2881,7 @@ fn android_main(app: slint::android::AndroidApp) {
                             let tmp = st.habits[idx_a].sort_order;
                             st.habits[idx_a].sort_order = st.habits[idx_b].sort_order;
                             st.habits[idx_b].sort_order = tmp;
-                            save_state_ref(&st);
+                            save_and_stamp(&mut st);
                         }
                     }
                 }
@@ -2762,19 +2896,105 @@ fn android_main(app: slint::android::AndroidApp) {
     {
         let state = Rc::clone(&state);
         let weak = window.as_weak();
+        window.on_open_note_sheet(move || {
+            let (m, text) = {
+                let mut st = state.borrow_mut();
+                let target = st.selected_day;
+                st.note_edit_day = target;
+                st.daily_notes
+                    .get(&target)
+                    .cloned()
+                    .unwrap_or((0, String::new()))
+            };
+            if let Some(w) = weak.upgrade() {
+                let has_entry = m > 0 || !text.trim().is_empty();
+                w.set_edit_mood(m);
+                w.set_edit_note_text(SharedString::from(text));
+                w.set_note_composer_open(!has_entry);
+                sync_ui(&w, &mut state.borrow_mut());
+                w.set_show_note_modal(true);
+            }
+        });
+    }
+
+    {
+        let state = Rc::clone(&state);
+        let weak = window.as_weak();
+        window.on_select_note_day(move |date_str| {
+            let Some(target) = parse_epoch_day(date_str.as_str()) else {
+                return;
+            };
+            let (m, text) = {
+                let mut st = state.borrow_mut();
+                st.note_edit_day = target;
+                st.daily_notes
+                    .get(&target)
+                    .cloned()
+                    .unwrap_or((0, String::new()))
+            };
+            if let Some(w) = weak.upgrade() {
+                w.set_edit_mood(m);
+                w.set_edit_note_text(SharedString::from(text));
+                w.set_note_composer_open(true);
+                sync_ui(&w, &mut state.borrow_mut());
+            }
+        });
+    }
+
+    {
+        let state = Rc::clone(&state);
+        let weak = window.as_weak();
+        window.on_delete_note_day(move |date_str| {
+            let Some(target) = parse_epoch_day(date_str.as_str()) else {
+                return;
+            };
+            let cleared_active = {
+                let mut st = state.borrow_mut();
+                st.daily_notes.remove(&target);
+                st.stats_dirty = true;
+                save_and_stamp(&mut st);
+                st.last_disk_mtime = file_mtime(st.save_path.as_deref());
+                let active = if st.note_edit_day != 0 {
+                    st.note_edit_day
+                } else {
+                    st.selected_day
+                };
+                active == target
+            };
+            if let Some(w) = weak.upgrade() {
+                if cleared_active {
+                    w.set_edit_mood(0);
+                    w.set_edit_note_text(SharedString::from(""));
+                }
+                sync_ui(&w, &mut state.borrow_mut());
+            }
+        });
+    }
+
+    {
+        let state = Rc::clone(&state);
+        let weak = window.as_weak();
         window.on_save_daily_note(move |mood, raw_note| {
             {
                 let mut st = state.borrow_mut();
-                let sel_day = st.selected_day;
+                let target_day = if st.note_edit_day != 0 {
+                    st.note_edit_day
+                } else {
+                    st.selected_day
+                };
                 let clean = raw_note.trim().to_string();
                 let m = mood.clamp(0, 4);
                 if m == 0 && clean.is_empty() {
-                    st.daily_notes.remove(&sel_day);
+                    st.daily_notes.remove(&target_day);
                 } else {
-                    st.daily_notes.insert(sel_day, (m, clean));
+                    st.daily_notes.insert(target_day, (m, clean));
                 }
                 st.stats_dirty = true;
-                save_state_ref(&st);
+                save_and_stamp(&mut st);
+                st.last_disk_mtime = file_mtime(st.save_path.as_deref());
+                if st.haptics_enabled {
+                    trigger_haptic(st.android_app.as_ref());
+                }
             }
             if let Some(w) = weak.upgrade() {
                 sync_ui(&w, &mut state.borrow_mut());
@@ -2804,6 +3024,7 @@ fn android_main(app: slint::android::AndroidApp) {
             {
                 let mut st = state.borrow_mut();
                 reload_if_modified_externally(&mut st);
+                roll_day_if_needed(&mut st);
                 let target_day = st.selected_day;
                 let today = today_epoch_day();
                 let app_ref = st.android_app.clone();
@@ -2831,7 +3052,7 @@ fn android_main(app: slint::android::AndroidApp) {
                         }
                     }
                     st.stats_dirty = true;
-                    save_state_ref(&st);
+                    save_and_stamp(&mut st);
                     st.last_disk_mtime = file_mtime(st.save_path.as_deref());
                     if st.haptics_enabled {
                         trigger_haptic(app_ref.as_ref());
@@ -2872,34 +3093,46 @@ fn android_main(app: slint::android::AndroidApp) {
         });
     }
 
-    // Delete habit with Undo toast (4s)
+    // Delete habit with multi-step Undo toast (5s)
     {
         let state = Rc::clone(&state);
         let weak = window.as_weak();
         window.on_delete_habit(move |id| {
-            let deleted_title: Option<String>;
+            let undo_text: Option<String>;
             {
                 let mut st = state.borrow_mut();
                 if let Some(idx) = st.habits.iter().position(|h| h.id == id) {
                     let removed = st.habits.remove(idx);
-                    deleted_title = Some(removed.title.clone());
                     cancel_habit_alarm(st.android_app.as_ref(), removed.id);
-                    st.last_deleted = Some((idx, removed));
+                    if st.haptics_enabled {
+                        trigger_haptic(st.android_app.as_ref());
+                    }
+                    let title = removed.title.clone();
+                    st.last_deleted.push((idx, removed));
+                    if st.last_deleted.len() > 5 {
+                        st.last_deleted.remove(0);
+                    }
+                    let queued = st.last_deleted.len();
+                    undo_text = Some(if queued > 1 {
+                        format!("{title} (+{})", queued - 1)
+                    } else {
+                        title
+                    });
                     st.stats_dirty = true;
-                    save_state_ref(&st);
+                    save_and_stamp(&mut st);
                     st.last_disk_mtime = file_mtime(st.save_path.as_deref());
                 } else {
-                    deleted_title = None;
+                    undo_text = None;
                 }
             }
-            if let (Some(title), Some(w)) = (deleted_title, weak.upgrade()) {
+            if let (Some(title), Some(w)) = (undo_text, weak.upgrade()) {
                 w.set_undo_label(SharedString::from(title));
                 w.set_show_undo(true);
                 let state_timer = Rc::clone(&state);
                 let weak_timer = w.as_weak();
                 let timer = Timer::default();
-                timer.start(TimerMode::SingleShot, Duration::from_secs(4), move || {
-                    state_timer.borrow_mut().last_deleted = None;
+                timer.start(TimerMode::SingleShot, Duration::from_secs(5), move || {
+                    state_timer.borrow_mut().last_deleted.clear();
                     if let Some(win) = weak_timer.upgrade() {
                         win.set_show_undo(false);
                     }
@@ -2910,15 +3143,15 @@ fn android_main(app: slint::android::AndroidApp) {
         });
     }
 
-    // Undo delete
+    // Undo delete (restores most recent item from queue)
     {
         let state = Rc::clone(&state);
         let weak = window.as_weak();
         window.on_undo_delete(move || {
+            let remaining_label: Option<String>;
             {
                 let mut st = state.borrow_mut();
-                st.toast_timer = None;
-                if let Some((idx, habit)) = st.last_deleted.take() {
+                if let Some((idx, habit)) = st.last_deleted.pop() {
                     let insert_at = idx.min(st.habits.len());
                     if !habit.custom_time.is_empty() && st.reminders_enabled {
                         sync_habit_alarm(
@@ -2929,13 +3162,110 @@ fn android_main(app: slint::android::AndroidApp) {
                         );
                     }
                     st.habits.insert(insert_at, habit);
+                    if st.haptics_enabled {
+                        trigger_haptic(st.android_app.as_ref());
+                    }
                     st.stats_dirty = true;
-                save_state_ref(&st);
+                    save_and_stamp(&mut st);
+                    st.last_disk_mtime = file_mtime(st.save_path.as_deref());
+                }
+                let queued = st.last_deleted.len();
+                remaining_label = st.last_deleted.last().map(|(_, h)| {
+                    if queued > 1 {
+                        format!("{} (+{})", h.title, queued - 1)
+                    } else {
+                        h.title.clone()
+                    }
+                });
+                if remaining_label.is_none() {
+                    st.toast_timer = None;
                 }
             }
             if let Some(w) = weak.upgrade() {
-                w.set_show_undo(false);
+                if let Some(lbl) = remaining_label {
+                    w.set_undo_label(SharedString::from(lbl));
+                    w.set_show_undo(true);
+                } else {
+                    w.set_show_undo(false);
+                }
                 sync_ui(&w, &mut state.borrow_mut());
+            }
+        });
+    }
+
+    // Open Habit Quick Info Sheet (30-day mini calendar + consistency + Streak Freeze info)
+    {
+        let state = Rc::clone(&state);
+        let weak = window.as_weak();
+        window.on_open_habit_info(move |id| {
+            let today = today_epoch_day();
+            let (found, freeze) = {
+                let st = state.borrow();
+                (
+                    st.habits.iter().find(|h| h.id == id).cloned(),
+                    st.extra.streak_freeze,
+                )
+            };
+            if let (Some(h), Some(w)) = (found, weak.upgrade()) {
+                let cat_lbl = CATEGORIES
+                    .get(h.category as usize)
+                    .copied()
+                    .unwrap_or("GENERAL");
+                let freq_lbl = FREQS.get(h.freq as usize).copied().unwrap_or("DAILY");
+                let time_lbl = format_12h_inline(&h.custom_time);
+                let subtitle = format!("{cat_lbl}  ·  {freq_lbl}  ·  {time_lbl}");
+                let icon_id = if h.custom_icon >= 0 {
+                    h.custom_icon
+                } else {
+                    pick_icon_id(&h.title, h.category)
+                };
+                let color_id = if h.custom_icon >= 0 {
+                    -1
+                } else {
+                    pick_color_id(&h.title)
+                };
+
+                let mut due_30 = 0i32;
+                let mut done_30 = 0i32;
+                let mut days_vec = Vec::with_capacity(30);
+                for offset in (0..30).rev() {
+                    let day = today - offset;
+                    let (_, _, dom) = format_epoch_day_parts(day);
+                    let status = if h.is_completed_today(day) {
+                        due_30 += 1;
+                        done_30 += 1;
+                        3
+                    } else if h.is_skipped_on(day) {
+                        2
+                    } else if h.is_due_on(day) {
+                        due_30 += 1;
+                        1
+                    } else {
+                        0
+                    };
+                    days_vec.push(HabitInfoDay {
+                        day_num: SharedString::from(format!("{dom}")),
+                        status,
+                        is_today: offset == 0,
+                    });
+                }
+
+                let cur_streak = h.current_streak_with_freeze(today, freeze);
+                let best_streak = h.longest_streak_in_range(today - 365, today);
+                let rate_30 = calc_percent(done_30, due_30);
+
+                w.set_info_habit_id(h.id);
+                w.set_info_title(SharedString::from(h.title.as_str()));
+                w.set_info_subtitle(SharedString::from(subtitle));
+                w.set_info_icon_id(icon_id);
+                w.set_info_color_id(color_id);
+                w.set_info_streak(cur_streak);
+                w.set_info_best_streak(best_streak);
+                w.set_info_rate_30(rate_30);
+                w.set_info_total(h.total_checkins() as i32);
+                w.set_info_freeze_on(freeze);
+                w.set_info_days(ModelRc::new(VecModel::from(days_vec)));
+                w.set_show_habit_info(true);
             }
         });
     }
@@ -2969,6 +3299,9 @@ fn android_main(app: slint::android::AndroidApp) {
                 w.set_edit_total(h.total_checkins() as i32);
                 w.set_edit_rate_28(rate_28);
                 w.set_edit_skipped(h.is_skipped_on(sel_day));
+                w.set_confirm_delete_habit(false);
+                w.set_edit_error(false);
+                w.set_edit_error_msg(SharedString::from(""));
                 w.set_show_edit(true);
             }
         });
@@ -2989,12 +3322,19 @@ fn android_main(app: slint::android::AndroidApp) {
                     .any(|h| h.id != id && h.title.trim().to_ascii_lowercase() == title_lower);
             if title.is_empty() || is_dup {
                 if let Some(w) = weak.upgrade() {
+                    let msg = if title.is_empty() {
+                        "Enter a habit name"
+                    } else {
+                        "Habit already exists"
+                    };
+                    w.set_edit_error_msg(SharedString::from(msg));
                     w.set_edit_error(true);
                     let weak_timer = w.as_weak();
                     let timer = Timer::default();
-                    timer.start(TimerMode::SingleShot, Duration::from_millis(650), move || {
+                    timer.start(TimerMode::SingleShot, Duration::from_millis(2200), move || {
                         if let Some(win) = weak_timer.upgrade() {
                             win.set_edit_error(false);
+                            win.set_edit_error_msg(SharedString::from(""));
                         }
                     });
                     state.borrow_mut().input_error_timer = Some(timer);
@@ -3021,15 +3361,19 @@ fn android_main(app: slint::android::AndroidApp) {
                     let app_ref = st.android_app.clone();
                     let rem_on = st.reminders_enabled;
                     st.stats_dirty = true;
-                    save_state_ref(&st);
+                    save_and_stamp(&mut st);
                     st.last_disk_mtime = file_mtime(st.save_path.as_deref());
                     if rem_on || custom_time.is_empty() {
                         sync_habit_alarm(app_ref.as_ref(), id, &title, &custom_time);
+                    }
+                    if st.haptics_enabled {
+                        trigger_haptic(app_ref.as_ref());
                     }
                 }
             }
             if let Some(w) = weak.upgrade() {
                 w.set_edit_error(false);
+                w.set_edit_error_msg(SharedString::from(""));
                 w.set_show_edit(false);
                 sync_ui(&w, &mut state.borrow_mut());
             }
@@ -3148,7 +3492,7 @@ fn android_main(app: slint::android::AndroidApp) {
             {
                 let mut st = state.borrow_mut();
                 st.extra.user_name = raw.trim().chars().take(24).collect();
-                save_state_ref(&st);
+                save_and_stamp(&mut st);
             }
             if let Some(w) = weak.upgrade() {
                 sync_ui(&w, &mut state.borrow_mut());
@@ -3162,7 +3506,7 @@ fn android_main(app: slint::android::AndroidApp) {
             {
                 let mut st = state.borrow_mut();
                 st.extra.default_tab = tab.clamp(0, 1);
-                save_state_ref(&st);
+                save_and_stamp(&mut st);
             }
             if let Some(w) = weak.upgrade() {
                 sync_ui(&w, &mut state.borrow_mut());
@@ -3177,7 +3521,7 @@ fn android_main(app: slint::android::AndroidApp) {
                 let mut st = state.borrow_mut();
                 st.extra.week_start_sun = !st.extra.week_start_sun;
                 st.stats_dirty = true;
-                save_state_ref(&st);
+                save_and_stamp(&mut st);
             }
             if let Some(w) = weak.upgrade() {
                 sync_ui(&w, &mut state.borrow_mut());
@@ -3194,7 +3538,7 @@ fn android_main(app: slint::android::AndroidApp) {
                 if !st.extra.show_search {
                     st.search_query.clear();
                 }
-                save_state_ref(&st);
+                save_and_stamp(&mut st);
             }
             if let Some(w) = weak.upgrade() {
                 sync_ui(&w, &mut state.borrow_mut());
@@ -3209,7 +3553,7 @@ fn android_main(app: slint::android::AndroidApp) {
                 let mut st = state.borrow_mut();
                 st.extra.streak_freeze = !st.extra.streak_freeze;
                 st.stats_dirty = true;
-                save_state_ref(&st);
+                save_and_stamp(&mut st);
             }
             if let Some(w) = weak.upgrade() {
                 sync_ui(&w, &mut state.borrow_mut());
@@ -3228,7 +3572,7 @@ fn android_main(app: slint::android::AndroidApp) {
                 let eh = st.extra.quiet_end_hour;
                 let app_ref = st.android_app.clone();
                 set_android_quiet_hours(app_ref.as_ref(), en, sh, eh);
-                save_state_ref(&st);
+                save_and_stamp(&mut st);
             }
             if let Some(w) = weak.upgrade() {
                 sync_ui(&w, &mut state.borrow_mut());
@@ -3251,7 +3595,7 @@ fn android_main(app: slint::android::AndroidApp) {
                 let eh = st.extra.quiet_end_hour;
                 let app_ref = st.android_app.clone();
                 set_android_quiet_hours(app_ref.as_ref(), en, sh, eh);
-                save_state_ref(&st);
+                save_and_stamp(&mut st);
             }
             if let Some(w) = weak.upgrade() {
                 sync_ui(&w, &mut state.borrow_mut());
@@ -3269,7 +3613,7 @@ fn android_main(app: slint::android::AndroidApp) {
                 let h = st.extra.daily_summary_hour;
                 let app_ref = st.android_app.clone();
                 set_android_daily_summary(app_ref.as_ref(), en, h);
-                save_state_ref(&st);
+                save_and_stamp(&mut st);
             }
             if let Some(w) = weak.upgrade() {
                 sync_ui(&w, &mut state.borrow_mut());
@@ -3287,7 +3631,7 @@ fn android_main(app: slint::android::AndroidApp) {
                 let h = st.extra.daily_summary_hour;
                 let app_ref = st.android_app.clone();
                 set_android_daily_summary(app_ref.as_ref(), en, h);
-                save_state_ref(&st);
+                save_and_stamp(&mut st);
             }
             if let Some(w) = weak.upgrade() {
                 sync_ui(&w, &mut state.borrow_mut());
@@ -3299,8 +3643,8 @@ fn android_main(app: slint::android::AndroidApp) {
         let weak = window.as_weak();
         window.on_backup_now(move || {
             let app_ref = {
-                let st = state.borrow();
-                save_state_ref(&st);
+                let mut st = state.borrow_mut();
+                save_and_stamp(&mut st);
                 call_void_method(st.android_app.as_ref(), "backupNow");
                 st.android_app.clone()
             };
@@ -3326,7 +3670,7 @@ fn android_main(app: slint::android::AndroidApp) {
                 if ensure_requested_habits(&mut st.habits) {
                     st.next_id = st.habits.iter().map(|h| h.id).max().unwrap_or(0) + 1;
                     st.stats_dirty = true;
-                    save_state_ref(&st);
+                    save_and_stamp(&mut st);
                 }
             }
             if let Some(w) = weak.upgrade() {

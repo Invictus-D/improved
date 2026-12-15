@@ -7,6 +7,7 @@ NDK_ROOT="${ANDROID_NDK_ROOT:-$SDK_ROOT/ndk/29.0.14206865}"
 BUILD_TOOLS="$SDK_ROOT/build-tools/35.0.0"
 PLATFORM_JAR="$SDK_ROOT/platforms/android-35/android.jar"
 
+BUILD_MODE="${1:-release}"
 OUT_DIR="$PROJECT_DIR/build/apk"
 STAGE_DIR="$OUT_DIR/stage"
 LIB_DIR="$STAGE_DIR/lib/arm64-v8a"
@@ -15,20 +16,26 @@ DEX_DIR="$OUT_DIR/dex"
 RES_ZIP="$OUT_DIR/resources.zip"
 UNSIGNED_APK="$OUT_DIR/app-unsigned.apk"
 ALIGNED_APK="$OUT_DIR/app-aligned.apk"
-FINAL_APK="$OUT_DIR/improved-1.0-beta.apk"
+if [ "$BUILD_MODE" = "--debug" ]; then
+    FINAL_APK="$OUT_DIR/improved-debug.apk"
+else
+    FINAL_APK="$OUT_DIR/improved-1.0-beta.apk"
+fi
 SIGNING_PROPS="$PROJECT_DIR/android/release-signing.properties"
 
-if [ ! -f "$SIGNING_PROPS" ]; then
-    echo "ERROR: Missing $SIGNING_PROPS — create your release keystore first."
-    exit 1
-fi
-# Load release signing credentials from gitignored properties file
-# shellcheck disable=SC1090
-source "$SIGNING_PROPS"
+if [ "$BUILD_MODE" != "--debug" ]; then
+    if [ ! -f "$SIGNING_PROPS" ]; then
+        echo "ERROR: Missing $SIGNING_PROPS — create your release keystore first."
+        exit 1
+    fi
+    # Load release signing credentials from gitignored properties file
+    # shellcheck disable=SC1090
+    source "$SIGNING_PROPS"
 
-if [ ! -f "$STORE_FILE" ]; then
-    echo "ERROR: Release keystore not found at $STORE_FILE"
-    exit 1
+    if [ ! -f "$STORE_FILE" ]; then
+        echo "ERROR: Release keystore not found at $STORE_FILE"
+        exit 1
+    fi
 fi
 
 export ANDROID_HOME="$SDK_ROOT"
@@ -67,33 +74,66 @@ cp "$DEX_DIR/classes.dex" "$STAGE_DIR/"
     --dir "$PROJECT_DIR/android/res" \
     -o "$RES_ZIP"
 
-"$BUILD_TOOLS/aapt2" link \
-    -o "$UNSIGNED_APK" \
-    -I "$PLATFORM_JAR" \
-    --manifest "$PROJECT_DIR/android/AndroidManifest.xml" \
-    --min-sdk-version 24 \
-    --target-sdk-version 35 \
-    "$RES_ZIP"
+if [ "$BUILD_MODE" = "--debug" ]; then
+    "$BUILD_TOOLS/aapt2" link \
+        -o "$UNSIGNED_APK" \
+        -I "$PLATFORM_JAR" \
+        --manifest "$PROJECT_DIR/android/AndroidManifest.xml" \
+        --debug-mode \
+        --min-sdk-version 24 \
+        --target-sdk-version 35 \
+        "$RES_ZIP"
+else
+    "$BUILD_TOOLS/aapt2" link \
+        -o "$UNSIGNED_APK" \
+        -I "$PLATFORM_JAR" \
+        --manifest "$PROJECT_DIR/android/AndroidManifest.xml" \
+        --min-sdk-version 24 \
+        --target-sdk-version 35 \
+        "$RES_ZIP"
+fi
 
 echo "[4/6] Packaging native library & classes.dex into APK..."
 (cd "$STAGE_DIR" && zip -q -r -0 "$UNSIGNED_APK" lib classes.dex)
 
-echo "[5/6] Aligning release APK..."
+echo "[5/6] Aligning APK..."
 "$BUILD_TOOLS/zipalign" -f 4 "$UNSIGNED_APK" "$ALIGNED_APK"
 
-echo "[6/6] Signing release APK with permanent release keystore..."
-"$BUILD_TOOLS/apksigner" sign \
-    --ks "$STORE_FILE" \
-    --ks-key-alias "$KEY_ALIAS" \
-    --ks-pass "pass:$STORE_PASSWORD" \
-    --key-pass "pass:$KEY_PASSWORD" \
-    --v1-signing-enabled true \
-    --v2-signing-enabled true \
-    --v3-signing-enabled true \
-    --out "$FINAL_APK" \
-    "$ALIGNED_APK"
+if [ "$BUILD_MODE" = "--debug" ]; then
+    DEBUG_KS="$PROJECT_DIR/android/debug.keystore"
+    if [ ! -f "$DEBUG_KS" ]; then
+        keytool -genkeypair -v \
+            -keystore "$DEBUG_KS" \
+            -storepass android \
+            -alias androiddebugkey \
+            -keypass android \
+            -keyalg RSA \
+            -keysize 2048 \
+            -validity 10000 \
+            -dname "CN=Android Debug,O=Android,C=US"
+    fi
+    echo "[6/6] Signing debug APK with debug keystore..."
+    "$BUILD_TOOLS/apksigner" sign \
+        --ks "$DEBUG_KS" \
+        --ks-pass pass:android \
+        --key-pass pass:android \
+        --out "$FINAL_APK" \
+        "$ALIGNED_APK"
+else
+    echo "[6/6] Signing release APK with permanent release keystore..."
+    "$BUILD_TOOLS/apksigner" sign \
+        --ks "$STORE_FILE" \
+        --ks-key-alias "$KEY_ALIAS" \
+        --ks-pass "pass:$STORE_PASSWORD" \
+        --key-pass "pass:$KEY_PASSWORD" \
+        --v1-signing-enabled true \
+        --v2-signing-enabled true \
+        --v3-signing-enabled true \
+        --out "$FINAL_APK" \
+        "$ALIGNED_APK"
+fi
 
 "$BUILD_TOOLS/apksigner" verify --print-certs "$FINAL_APK"
 echo ""
-echo "Release APK built successfully: $FINAL_APK"
+echo "APK built successfully: $FINAL_APK"
 ls -lh "$FINAL_APK"

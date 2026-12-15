@@ -327,6 +327,11 @@ public class MainActivity extends NativeActivity {
         return java.util.TimeZone.getDefault().getOffset(System.currentTimeMillis()) / 1000;
     }
 
+    // Called from Rust via JNI at startup so week start (Mon/Sun) matches the device locale/country.
+    public boolean isWeekStartSunday() {
+        return java.util.Calendar.getInstance().getFirstDayOfWeek() == java.util.Calendar.SUNDAY;
+    }
+
     // Storage Access Framework Export / Import TSV (zero storage permissions needed)
     public void exportBackupTsv() {
         runOnUiThread(() -> {

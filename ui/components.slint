@@ -5,7 +5,6 @@ export component WeekDayPill inherits Rectangle {
     in property <bool> dark-mode;
     callback clicked();
 
-    horizontal-stretch: 1;
     vertical-stretch: 0;
     height: 70px;
     border-radius: 16px;
@@ -34,8 +33,8 @@ export component WeekDayPill inherits Rectangle {
         Text {
             text: root.item.letter;
             color: root.item.is-selected
-                ? (root.dark-mode ? #cbd5e1 : #52525b)
-                : #71717a;
+                ? (root.dark-mode ? #cbd5e1 : #d4d4d8)
+                : Theme.text-muted;
             font-size: 10px;
             font-weight: 700;
             horizontal-alignment: center;
@@ -80,6 +79,7 @@ export component TimelineRow inherits Rectangle {
     in property <string> now-time-label: "";
     callback toggle();
     callback edit();
+    callback info();
 
     // Color matched per task icon via centralized Theme helpers
     property <color> accent: Theme.habit-color(root.habit.color-id, root.habit.icon-id);
@@ -92,6 +92,8 @@ export component TimelineRow inherits Rectangle {
     property <color> card-border: root.habit.color-id < 0 && root.habit.icon-id == 8
         ? (root.dark-mode ? #ffffff36 : #09090b28)
         : root.accent.with-alpha(0.25);
+
+    property <length> row-top: root.habit.group-header != "" ? 26px : 0px;
 
     width: 100%;
     height: root.habit.group-header != "" ? 106px : 80px; // extra 26px for optional group header
@@ -110,10 +112,10 @@ export component TimelineRow inherits Rectangle {
         vertical-alignment: center;
     }
 
-    // Live current-time red marker line BEFORE this row (Today only)
+    // Live current-time red marker line BEFORE this row (Today only, clipped inside row bounds)
     if root.habit.show-now-marker : Rectangle {
         x: 0;
-        y: -10px;
+        y: Math.max(0px, root.row-top - 8px);
         width: parent.width;
         height: 16px;
         background: transparent;
@@ -159,7 +161,7 @@ export component TimelineRow inherits Rectangle {
     // Live current-time red marker line AFTER the last row (when now > all scheduled habits)
     if root.habit.show-now-after : Rectangle {
         x: 0;
-        y: 66px;
+        y: root.row-top + 66px;
         width: parent.width;
         height: 16px;
         background: transparent;
@@ -202,10 +204,10 @@ export component TimelineRow inherits Rectangle {
         }
     }
 
-    // 1. Left Time Column (exact vertical center with 68px card -> y = 34)
+    // 1. Left Time Column (exact vertical center with 68px card)
     Text {
         x: 0;
-        y: 0;
+        y: root.row-top;
         width: 44px;
         height: 68px;
         text: root.habit.time-label;
@@ -216,22 +218,24 @@ export component TimelineRow inherits Rectangle {
         vertical-alignment: center;
     }
 
-    // 2. Connecting vertical spine line (from bottom of this node to top of next row's node)
+    // 2. Connecting vertical spine line (adapts dynamically to group-header row height)
     if !root.habit.is-last : Rectangle {
         x: 54px + (42px - 2px) / 2;
-        y: 55px;
+        y: root.row-top + 55px;
         width: 2px;
-        height: 38px;
+        height: parent.height - (root.row-top + 55px) + 13px;
         background: root.dark-mode ? #27272a : #e4e4e7;
     }
 
     property <bool> long-press-armed: false;
+    property <bool> long-press-fired: false;
 
     Timer {
         interval: 450ms;
         running: root.long-press-armed;
         triggered => {
             root.long-press-armed = false;
+            root.long-press-fired = true;
             root.edit();
         }
     }
@@ -239,7 +243,7 @@ export component TimelineRow inherits Rectangle {
     // 3. Color-matched Minimal Vector SVG Icon Node (zero PNGs, zero tofu boxes)
     Rectangle {
         x: 54px;
-        y: 13px;
+        y: root.row-top + 13px;
         width: 42px;
         height: 42px;
         border-radius: 14px;
@@ -303,7 +307,7 @@ export component TimelineRow inherits Rectangle {
     // 4. Fixed-width Habit Card — dim only the background when done, keep title readable (#d8d8de)
     Rectangle {
         x: 108px;
-        y: 0;
+        y: root.row-top;
         width: parent.width - 108px;
         height: 68px;
         border-radius: 18px;
@@ -446,18 +450,24 @@ export component TimelineRow inherits Rectangle {
         }
     }
 
-    // Clean Long-press TouchArea over the card body (excludes checkbox ring on the right)
+    // Clean Tap (Quick Info) & Long-press (Edit) TouchArea over card body (excludes checkbox ring)
     card-touch := TouchArea {
         x: 108px;
-        y: 0;
+        y: root.row-top;
         width: parent.width - 166px;
         height: 68px;
 
         pointer-event(event) => {
             if event.kind == PointerEventKind.down {
+                root.long-press-fired = false;
                 root.long-press-armed = true;
             } else if event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel {
                 root.long-press-armed = false;
+            }
+        }
+        clicked => {
+            if !root.long-press-fired {
+                root.info();
             }
         }
     }
@@ -533,14 +543,15 @@ export component PillTab inherits Rectangle {
     in property <int> icon-kind; // 0 = Tasks, 1 = Stats, 2 = Settings, 3 = Daily Note, 4 = Add (+)
     in property <bool> active;
     in property <bool> dark-mode;
+    in property <int> badge-mood: 0;
     callback clicked();
 
     horizontal-stretch: 1;
     height: 54px;
     border-radius: 27px;
     background: root.active
-        ? (root.dark-mode ? #32323d : #18181b)
-        : (tab-touch.pressed ? (root.dark-mode ? #2a2a34 : #f4f4f5) : transparent);
+        ? (root.dark-mode ? #2d2d38 : #18181b)
+        : (tab-touch.pressed ? (root.dark-mode ? #23232c : #f4f4f5) : transparent);
     border-width: 0px;
     border-color: transparent;
 
@@ -577,6 +588,19 @@ export component PillTab inherits Rectangle {
         animate stroke { duration: 200ms; easing: cubic-bezier(0.22, 1, 0.36, 1); }
     }
 
+    if root.icon-kind == 3 && root.badge-mood > 0 : Rectangle {
+        x: parent.width / 2 + 8px;
+        y: parent.height / 2 - 13px;
+        width: 7px;
+        height: 7px;
+        border-radius: 3.5px;
+        background: Theme.mood-color(root.badge-mood);
+        border-width: 1px;
+        border-color: root.active
+            ? (root.dark-mode ? #2d2d38 : #18181b)
+            : (root.dark-mode ? #141418 : #ffffff);
+    }
+
     tab-touch := TouchArea {
         clicked => { root.clicked(); }
     }
@@ -585,6 +609,7 @@ export component PillTab inherits Rectangle {
 export component HeatTile inherits Rectangle {
     in property <HeatmapCell> cell;
     in property <bool> dark-mode;
+    in property <bool> is-selected: false;
     callback clicked();
 
     horizontal-stretch: 1;
@@ -592,23 +617,25 @@ export component HeatTile inherits Rectangle {
     border-radius: 10px;
     background: !root.cell.in-month
         ? transparent
-        : root.cell.level == 4 ? #ef444426
+        : root.cell.level == 4 ? (root.dark-mode ? #2c2c35 : #d4d4d8)
         : root.cell.level == 3 ? #22c55e8a
         : root.cell.level == 2 ? #22c55e52
         : root.cell.level == 1 ? #22c55e28
         : (root.dark-mode ? #1c1c20 : #e4e4e7);
-    border-width: root.cell.in-month && root.cell.is-today ? 2px : 0px;
-    border-color: root.dark-mode ? #fafafa : #09090b;
+    border-width: root.cell.in-month && (root.is-selected || root.cell.is-today) ? 2px : 0px;
+    border-color: root.is-selected
+        ? #38bdf8
+        : (root.dark-mode ? #fafafa : #09090b);
 
     if root.cell.in-month : Text {
         text: root.cell.day-num;
         color: root.dark-mode
-            ? (root.cell.level == 4 ? #f87171
+            ? (root.cell.level == 4 ? #a1a1aa
                 : root.cell.level == 3 ? #fafafa
                 : root.cell.level == 2 ? #86efac
                 : root.cell.level == 1 ? #4ade80
                 : #71717a)
-            : (root.cell.level == 4 ? #b91c1c
+            : (root.cell.level == 4 ? #52525b
                 : root.cell.level == 3 ? #052e16
                 : root.cell.level == 2 ? #14532d
                 : root.cell.level == 1 ? #166534

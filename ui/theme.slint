@@ -107,6 +107,26 @@ export global Theme {
             : root.icon-color(icon-id).with-alpha(0.25);
     }
 
+    public pure function mood-color(mood: int) -> color {
+        return mood == 1 ? #ef4444
+            : mood == 2 ? #f59e0b
+            : mood == 3 ? #38bdf8
+            : mood == 4 ? #22c55e
+            : root.text-muted;
+    }
+
+    public pure function mood-tint(mood: int) -> color {
+        return mood == 0
+            ? (root.dark-mode ? #1e1e26 : #f4f4f5)
+            : root.mood-color(mood).with-alpha(root.dark-mode ? 0.14 : 0.12);
+    }
+
+    public pure function mood-border(mood: int) -> color {
+        return mood == 0
+            ? root.border
+            : root.mood-color(mood).with-alpha(root.dark-mode ? 0.42 : 0.35);
+    }
+
     // Spacing Tokens
     out property <length> space-xs: 4px;
     out property <length> space-sm: 8px;
@@ -205,6 +225,7 @@ export struct MoodBarItem {
 }
 
 export struct HabitStatItem {
+    id: int,
     title: string,
     category: int,
     icon-id: int,
@@ -215,12 +236,27 @@ export struct HabitStatItem {
     streak: int,
 }
 
+export struct HabitInfoDay {
+    day-num: string,
+    status: int, // 0=not due/off, 1=missed, 2=skipped/freeze, 3=done
+    is-today: bool,
+}
+
 export struct DayHabitDetail {
     title: string,
     category: int,
     icon-id: int,
     completed: bool,
     status: string,
+}
+
+export struct NoteHistoryItem {
+    day-str: string,
+    date-label: string,
+    mood: int,
+    mood-label: string,
+    note: string,
+    is-selected: bool,
 }
 
 // Clean neutral week day pill (no red tint)
