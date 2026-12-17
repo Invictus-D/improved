@@ -2,7 +2,7 @@
 
 A fast, minimal, **100% offline** Android habit tracker built with **Slint 1.19 + Rust** and minimal Android Java helpers.
 
-**Version:** `1.0 beta`  
+**Version:** `1.1 beta`
 **Package:** `com.app.improved`  
 **Author:** Deepak
 
@@ -28,7 +28,7 @@ A fast, minimal, **100% offline** Android habit tracker built with **Slint 1.19 
    ```bash
    ./build-apk.sh
    ```
-   Output: `build/apk/improved-1.0-beta.apk`
+   Output: `build/apk/improved-1.1-beta.apk`
 
 ## Tech Stack & Licenses
 - **Slint UI (1.19)** — GPL-3.0 / Royalty-free / Commercial

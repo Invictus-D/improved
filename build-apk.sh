@@ -24,7 +24,7 @@ ALIGNED_APK="$OUT_DIR/app-aligned.apk"
 if [ "$BUILD_MODE" = "--debug" ]; then
     FINAL_APK="$OUT_DIR/improved-debug.apk"
 else
-    FINAL_APK="$OUT_DIR/improved-1.0-beta.apk"
+    FINAL_APK="$OUT_DIR/improved-1.1-beta.apk"
 fi
 SIGNING_PROPS="$PROJECT_DIR/android/release-signing.properties"
 
