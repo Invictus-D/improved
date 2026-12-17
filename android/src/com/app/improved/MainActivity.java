@@ -19,34 +19,152 @@ import android.os.Vibrator;
 import android.os.VibratorManager;
 import android.provider.MediaStore;
 import android.widget.Toast;
-import java.io.ByteArrayOutputStream;
+import android.app.AlertDialog;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
-import java.nio.charset.StandardCharsets;
+
 import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.Locale;
 
 public class MainActivity extends NativeActivity {
+    private boolean started;
+    private android.widget.LinearLayout loading;
+    private void loadingPreview() {
+        if (started || isFinishing() || isDestroyed() || locked(this)) return;
+        float dp = getResources().getDisplayMetrics().density;
+        loading = new android.widget.LinearLayout(this);
+        loading.setOrientation(android.widget.LinearLayout.VERTICAL);
+        loading.setPadding((int)(22*dp),(int)(64*dp),(int)(22*dp),0);
+        loading.setBackgroundColor(0xff101013);
+        loading.setClickable(true);
+        loading.setContentDescription("Loading habits");
+        for (int i=0;i<6;i++) {
+            android.view.View bar = new android.view.View(this);
+            android.graphics.drawable.GradientDrawable shape = new android.graphics.drawable.GradientDrawable();
+            shape.setCornerRadius(16*dp);
+            shape.setColor(0xff242429);
+            bar.setBackground(shape);
+            android.widget.LinearLayout.LayoutParams params = new android.widget.LinearLayout.LayoutParams(i==0?(int)(155*dp):-1,(int)((i==0?30:72)*dp));
+            params.bottomMargin = (int)(16*dp);
+            loading.addView(bar,params);
+        }
+        addContentView(loading,new android.view.ViewGroup.LayoutParams(-1,-1));
+    }
+    public void ready() {
+        runOnUiThread(() -> {
+            started=true;
+            if (loading!=null && loading.getParent()!=null) ((android.view.ViewGroup)loading.getParent()).removeView(loading);
+            loading=null;
+        });
+    }
+    private android.app.Dialog curtain;
+    private boolean authenticating;
+    private static final int UNLOCK = 701;
+    static boolean locked(Context c) {
+        return c.getSharedPreferences("device",0).getBoolean("lock",false);
+    }
+    private void cover() {
+        if (curtain != null || isFinishing()) return;
+        getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
+        curtain = new android.app.Dialog(this, android.R.style.Theme_Material_NoActionBar_Fullscreen);
+        curtain.setCancelable(false);
+        curtain.setContentView(new android.widget.FrameLayout(this));
+        curtain.show();
+    }
+    @Override protected void onPause() {
+        if (locked(this)) cover();
+        super.onPause();
+    }
+    @Override protected void onResume() {
+        super.onResume();
+        if (!locked(this) || authenticating) return;
+        cover();
+        authenticating = true;
+        try {
+            if (Build.VERSION.SDK_INT >= 30) {
+                new android.hardware.biometrics.BiometricPrompt.Builder(this)
+                    .setTitle("Unlock Improved")
+                    .setAllowedAuthenticators(android.hardware.biometrics.BiometricManager.Authenticators.BIOMETRIC_STRONG |
+                        android.hardware.biometrics.BiometricManager.Authenticators.DEVICE_CREDENTIAL)
+                    .build().authenticate(new android.os.CancellationSignal(), getMainExecutor(),
+                        new android.hardware.biometrics.BiometricPrompt.AuthenticationCallback() {
+                            @Override public void onAuthenticationSucceeded(android.hardware.biometrics.BiometricPrompt.AuthenticationResult result) { unlock(true); }
+                            @Override public void onAuthenticationError(int code, CharSequence message) { unlock(false); }
+                        });
+            } else {
+                startActivityForResult(getSystemService(android.app.KeyguardManager.class)
+                    .createConfirmDeviceCredentialIntent("Unlock Improved",null),UNLOCK);
+            }
+        } catch (RuntimeException unavailable) { unlock(false); }
+    }
+    private void unlock(boolean ok) {
+        authenticating = false;
+        if (!ok) { finish(); return; }
+        if (curtain != null) { curtain.dismiss(); curtain = null; }
+    }
+    @Override protected void onDestroy() {
+        if (curtain != null) curtain.dismiss();
+        super.onDestroy();
+    }
+    public void lockOptions() {
+        runOnUiThread(() -> {
+            boolean enable = !locked(this);
+            if (enable && !getSystemService(android.app.KeyguardManager.class).isDeviceSecure()) {
+                Toast.makeText(this,"Set up a device screen lock first",Toast.LENGTH_LONG).show(); return;
+            }
+            new AlertDialog.Builder(this).setTitle(enable ? "Enable app lock?" : "Disable app lock?")
+                .setMessage("App lock uses your device credentials and hides widget and reminder details. Backups remain readable.")
+                .setNegativeButton("Cancel",null).setPositiveButton(enable ? "Enable" : "Disable",(dialog,index)->{
+                    getSharedPreferences("device",0).edit().putBoolean("lock",enable).apply();
+                    if (enable) {
+                        getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
+                        getSystemService(android.app.NotificationManager.class).cancelAll();
+                    } else getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
+                    refreshWidget();
+                }).show();
+        });
+    }
+    public void vibrationOptions() {
+        runOnUiThread(() -> new AlertDialog.Builder(this).setTitle("Vibration duration")
+            .setItems(new String[]{"Short","Normal","Long"},(dialog,index)->{
+                getSharedPreferences("device",0).edit().putInt("tick",new int[]{8,18,36}[index]).apply();
+                vibrateTick();
+            }).show());
+    }
+    public void refreshWidget() { HabitWidget.refresh(getApplicationContext()); }
+    private static final java.util.concurrent.atomic.AtomicBoolean importing =
+            new java.util.concurrent.atomic.AtomicBoolean();
+
+    private static void finishImport(File file) {
+        file.delete();
+        importing.set(false);
+    }
+
     private static final int REQ_EXPORT_TSV = 101;
     private static final int REQ_IMPORT_TSV = 102;
     private static final String DATA_FILE = "habits_v2.tsv";
 
-    private static final int MAX_IMPORT_BYTES = 2 * 1024 * 1024; // 2 MB safety limit
+    private static final int MAX_IMPORT_BYTES = 32 * 1024 * 1024; // Same limit as the Rust writer.
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        ReminderScheduler.scheduleAll(this);
+        new Handler(Looper.getMainLooper()).postDelayed(this::loadingPreview,350);
+        if (locked(this)) cover();
+        File[] files = getCacheDir().listFiles();
+        if (files != null) for (File file : files) {
+            if (file.getName().startsWith("share-") && System.currentTimeMillis() - file.lastModified() > 86400000L) file.delete();
+        }
         new Thread(this::maybeRunWeeklyAutoBackup, "auto-backup").start();
     }
 
     // Called from Rust via JNI 1s after user clicks "Get Started" on onboarding
     public void requestNotificationPermissionDelayed() {
-        if (Build.VERSION.SDK_INT >= 33) {
+        if (Build.VERSION.SDK_INT >= 33 && ReminderScheduler.isRemindersEnabled(this)) {
             new Handler(Looper.getMainLooper()).postDelayed(() -> {
                 if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
                         != PackageManager.PERMISSION_GRANTED) {
@@ -56,10 +174,11 @@ public class MainActivity extends NativeActivity {
         }
     }
 
-    private void maybeRunWeeklyAutoBackup() {
+    private synchronized void maybeRunWeeklyAutoBackup() {
         File localFile = new File(getFilesDir(), DATA_FILE);
         if (!localFile.exists() || localFile.length() == 0) return;
         SharedPreferences prefs = getSharedPreferences("backup_prefs", Context.MODE_PRIVATE);
+        if (prefs.getInt("keep_auto", 0) == 0) return;
         long now = System.currentTimeMillis();
         long last = prefs.getLong("last_auto_backup_ms", 0L);
         long weekMs = 7L * 24L * 60L * 60L * 1000L;
@@ -72,7 +191,7 @@ public class MainActivity extends NativeActivity {
 
     private boolean writeBackupToDownloads(File localFile) {
         String stamp = new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new Date());
-        String filename = "improved_backup_" + stamp + ".tsv";
+        String filename = "improved_backup_" + stamp + "_" + System.currentTimeMillis() + ".tsv";
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 ContentValues values = new ContentValues();
@@ -88,11 +207,12 @@ public class MainActivity extends NativeActivity {
                         return false;
                     }
                     copyStream(in, out);
-                    return true;
                 } catch (Exception e) {
                     getContentResolver().delete(uri, null, null);
                     return false;
                 }
+                rememberCopy(uri);
+                return true;
             } else {
                 File dir = new File(getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), "Improved");
                 if (!dir.exists()) dir.mkdirs();
@@ -100,8 +220,9 @@ public class MainActivity extends NativeActivity {
                 try (InputStream in = new FileInputStream(localFile);
                      OutputStream out = new FileOutputStream(dst)) {
                     copyStream(in, out);
-                    return true;
                 }
+                rememberCopy(Uri.fromFile(dst));
+                return true;
             }
         } catch (Exception ignored) {
             return false;
@@ -123,128 +244,133 @@ public class MainActivity extends NativeActivity {
         });
     }
 
-    // Called from Rust via JNI: opens Android Share Sheet with full TSV backup text
-    public void shareBackupTsv() {
+    private String destination() {
+        return Build.VERSION.SDK_INT >= 29 ? "Downloads/Improved" : "app-specific Downloads/Improved";
+    }
+
+    private void rememberCopy(Uri uri) {
+        SharedPreferences prefs = getSharedPreferences("backup_prefs", MODE_PRIVATE);
+        int keep = prefs.getInt("keep_auto", 0);
+        String previous = prefs.getString("auto_files", "");
+        String[] entries = (uri + (previous.isEmpty() ? "" : "\n" + previous)).split("\n");
+        StringBuilder kept = new StringBuilder();
+        for (int i = 0; i < entries.length; i++) {
+            Uri entry = Uri.parse(entries[i]);
+            if (keep > 0 && i >= keep) {
+                try {
+                    if ("file".equals(entry.getScheme())) {
+                        File old = new File(entry.getPath());
+                        if (old.exists() && !old.delete()) throw new java.io.IOException();
+                    } else getContentResolver().delete(entry, null, null);
+                    continue;
+                } catch (Exception ignored) { /* Retry cleanup after the next successful copy. */ }
+            }
+            if (kept.length() > 0) kept.append('\n');
+            kept.append(entry);
+        }
+        prefs.edit().putString("auto_files", kept.toString()).apply();
+    }
+
+    public void autoBackupOptions() {
         runOnUiThread(() -> {
-            File localFile = new File(getFilesDir(), DATA_FILE);
-            if (!localFile.exists()) {
-                Toast.makeText(this, "No data to share yet", Toast.LENGTH_SHORT).show();
+            SharedPreferences prefs = getSharedPreferences("backup_prefs", MODE_PRIVATE);
+            int keep = prefs.getInt("keep_auto", 0);
+            new AlertDialog.Builder(this)
+                .setTitle("Weekly copies include notes in plain text in " + destination() +
+                        ". Clearing history leaves copies. Older automatic copies are removed after a new copy.")
+                .setSingleChoiceItems(new String[]{"Off", "Keep last 4", "Keep last 12"},
+                    keep == 0 ? 0 : keep == 4 ? 1 : 2, (dialog, index) -> {
+                        prefs.edit().putInt("keep_auto", new int[]{0, 4, 12}[index]).apply();
+                        dialog.dismiss();
+                        if (index > 0) new Thread(this::maybeRunWeeklyAutoBackup, "auto-backup").start();
+                    }).setNegativeButton("Cancel", null).show();
+        });
+    }
+
+    private void message(String text) {
+        runOnUiThread(() -> Toast.makeText(this, text, Toast.LENGTH_LONG).show());
+    }
+    public void saveFailed() { message("Save failed. The previous file is unchanged."); }
+    public void readFailed() { message("Cannot read habits. Saving disabled. Restore a backup in Settings."); }
+
+    public void shareBackupTsv() {
+        new Thread(() -> {
+            File file = new File(getCacheDir(), "share-" + java.util.UUID.randomUUID() + ".tsv");
+            try (InputStream in = new FileInputStream(new File(getFilesDir(), DATA_FILE));
+                 OutputStream out = new FileOutputStream(file)) {
+                copyStream(in, out);
+            } catch (Exception e) {
+                file.delete();
+                message("Could not prepare backup");
                 return;
             }
-            try (InputStream in = new FileInputStream(localFile);
-                 ByteArrayOutputStream baos = new ByteArrayOutputStream()) {
-                byte[] buf = new byte[4096];
-                int n;
-                while ((n = in.read(buf)) != -1) {
-                    baos.write(buf, 0, n);
-                }
-                String tsv = new String(baos.toByteArray(), StandardCharsets.UTF_8);
-                Intent share = new Intent(Intent.ACTION_SEND);
-                share.setType("text/plain");
-                share.putExtra(Intent.EXTRA_SUBJECT, "Improved Habit Tracker Backup");
-                share.putExtra(Intent.EXTRA_TEXT, tsv);
-                startActivity(Intent.createChooser(share, "Share backup TSV"));
-            } catch (Exception e) {
-                Toast.makeText(this, "Share failed", Toast.LENGTH_SHORT).show();
-            }
-        });
+            Uri uri = Uri.parse("content://" + getPackageName() + ".backups/" + file.getName());
+            runOnUiThread(() -> {
+                Intent share = new Intent(Intent.ACTION_SEND).setType("text/tab-separated-values")
+                    .putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                share.setClipData(android.content.ClipData.newRawUri("Improved.tsv", uri));
+                try { startActivity(Intent.createChooser(share, "Share backup including notes")); }
+                catch (Exception e) { message("Could not share backup"); }
+            });
+        }, "share-backup").start();
     }
 
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
-        if (resultCode != Activity.RESULT_OK || data == null || data.getData() == null) {
-            return;
-        }
+        if (requestCode == UNLOCK) { unlock(resultCode == RESULT_OK); return; }
+        if (resultCode != Activity.RESULT_OK || data == null || data.getData() == null) return;
         Uri uri = data.getData();
-        File localFile = new File(getFilesDir(), DATA_FILE);
-
-        if (requestCode == REQ_EXPORT_TSV) {
-            if (!localFile.exists()) {
-                Toast.makeText(this, "No data to export yet", Toast.LENGTH_SHORT).show();
-                return;
-            }
-            try (InputStream in = new FileInputStream(localFile);
-                 OutputStream out = getContentResolver().openOutputStream(uri)) {
-                if (out == null) {
-                    Toast.makeText(this, "Export failed", Toast.LENGTH_SHORT).show();
+        new Thread(() -> {
+            if (requestCode == REQ_EXPORT_TSV) {
+                try (InputStream in = new FileInputStream(new File(getFilesDir(), DATA_FILE));
+                     OutputStream out = getContentResolver().openOutputStream(uri, "wt")) {
+                    copyStream(in, out);
+                } catch (Exception e) { message("Export failed"); return; }
+                getSharedPreferences("backup_prefs", MODE_PRIVATE).edit()
+                        .putLong("last_manual_backup_ms", System.currentTimeMillis()).apply();
+                message("Backup exported");
+            } else if (requestCode == REQ_IMPORT_TSV) {
+                if (!importing.compareAndSet(false, true)) {
+                    message("A restore is already in progress");
                     return;
                 }
-                copyStream(in, out);
-                Toast.makeText(this, "Backup exported!", Toast.LENGTH_SHORT).show();
-            } catch (Exception e) {
-                Toast.makeText(this, "Export failed: " + e.getMessage(), Toast.LENGTH_LONG).show();
-            }
-        } else if (requestCode == REQ_IMPORT_TSV) {
-            File tmpFile = new File(getFilesDir(), DATA_FILE + ".import.tmp");
-            try (InputStream in = getContentResolver().openInputStream(uri);
-                 ByteArrayOutputStream baos = new ByteArrayOutputStream()) {
-                if (in == null) {
-                    Toast.makeText(this, "Import failed", Toast.LENGTH_SHORT).show();
+                File candidate = new File(getFilesDir(), "habits_v2.import");
+                try (InputStream in = getContentResolver().openInputStream(uri);
+                     OutputStream out = new FileOutputStream(candidate)) {
+                    copyStream(in, out);
+                } catch (Exception e) {
+                    finishImport(candidate);
+                    message("Could not read backup (32 MB maximum)");
                     return;
                 }
-                byte[] buf = new byte[8192];
-                int len;
-                int total = 0;
-                while ((len = in.read(buf)) != -1) {
-                    total += len;
-                    if (total > MAX_IMPORT_BYTES) {
-                        Toast.makeText(this, "Backup file too large (max 2 MB)", Toast.LENGTH_LONG).show();
-                        return;
-                    }
-                    baos.write(buf, 0, len);
-                }
-                byte[] payload = baos.toByteArray();
-                String text = new String(payload, StandardCharsets.UTF_8);
-                if (!isValidBackupTsv(text)) {
-                    Toast.makeText(this, "Invalid backup file format", Toast.LENGTH_LONG).show();
+                int preview = HabitStore.run(this, HabitStore.PREVIEW, 0);
+                if (preview == 0) {
+                    finishImport(candidate);
+                    message("Invalid or incomplete backup. No changes made.");
                     return;
                 }
-                try (OutputStream out = new FileOutputStream(tmpFile)) {
-                    out.write(payload);
-                    out.flush();
-                }
-                if (!tmpFile.renameTo(localFile)) {
-                    try (InputStream ti = new FileInputStream(tmpFile);
-                         OutputStream lo = new FileOutputStream(localFile)) {
-                        copyStream(ti, lo);
-                    }
-                    tmpFile.delete();
-                }
-                Toast.makeText(this, "Backup imported! Reloading...", Toast.LENGTH_SHORT).show();
-                // Clean restart so Rust reloads habits, notes, moods & preferences fresh
-                Intent restart = getPackageManager().getLaunchIntentForPackage(getPackageName());
-                if (restart != null) {
-                    restart.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
-                    startActivity(restart);
-                }
-                finish();
-                Runtime.getRuntime().exit(0);
-            } catch (Exception e) {
-                tmpFile.delete();
-                Toast.makeText(this, "Import failed: " + e.getMessage(), Toast.LENGTH_LONG).show();
+                runOnUiThread(() -> {
+                    if (isFinishing() || isDestroyed()) { finishImport(candidate); return; }
+                    new AlertDialog.Builder(this).setTitle("Replace current data?")
+                        .setMessage("Restore " + (preview - 1) + " habits and replace all current history, notes and settings?")
+                        .setNegativeButton("Cancel", (d, i) -> finishImport(candidate))
+                        .setOnCancelListener(d -> finishImport(candidate))
+                        .setPositiveButton("Restore", (d, i) -> new Thread(() -> {
+                            int result = HabitStore.run(this, HabitStore.RESTORE, 0);
+                            finishImport(candidate);
+                            message(result == 0 ? "Restore failed" : "Backup restored");
+                        }, "restore").start()).show();
+                });
             }
-        }
-    }
-
-    private static boolean isValidBackupTsv(String text) {
-        if (text == null || text.trim().isEmpty()) return false;
-        if (text.contains("#DARK\t") || text.contains("#PREFS\t") || text.contains("#ONBOARD\t")) {
-            return true;
-        }
-        // Fallback: allow raw habit-only TSV with at least one 8+ column tab-separated line
-        for (String line : text.split("\\r?\\n")) {
-            String trimmed = line.trim();
-            if (trimmed.isEmpty() || trimmed.startsWith("#")) continue;
-            if (trimmed.split("\t", -1).length >= 8) return true;
-        }
-        return false;
+        }, "document-io").start();
     }
 
     private static void copyStream(InputStream in, OutputStream out) throws Exception {
         byte[] buf = new byte[8192];
-        int len;
+        int len, total = 0;
         while ((len = in.read(buf)) != -1) {
+            if ((total += len) > MAX_IMPORT_BYTES) throw new java.io.IOException("Too large");
             out.write(buf, 0, len);
         }
         out.flush();
@@ -252,6 +378,7 @@ public class MainActivity extends NativeActivity {
 
     // Called from Rust via JNI on check-in tap for a crisp 18ms haptic tick
     public void vibrateTick() {
+        int duration = getSharedPreferences("device",0).getInt("tick",18);
         Vibrator v;
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             VibratorManager vm = (VibratorManager) getSystemService(Context.VIBRATOR_MANAGER_SERVICE);
@@ -261,14 +388,44 @@ public class MainActivity extends NativeActivity {
         }
         if (v == null || !v.hasVibrator()) return;
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            v.vibrate(VibrationEffect.createOneShot(18, VibrationEffect.DEFAULT_AMPLITUDE));
+            v.vibrate(VibrationEffect.createOneShot(duration, VibrationEffect.DEFAULT_AMPLITUDE));
         } else {
-            v.vibrate(18);
+            v.vibrate(duration);
         }
     }
 
     // Called from Rust via JNI when a habit with a custom AM/PM time is added/edited
+    private final java.util.Set<Integer> currentAlarms = new java.util.HashSet<>();
+    private final java.util.List<Integer> waterTimes = new java.util.ArrayList<>();
+    private int waterId;
+    private String waterTitle;
+    public void resetAlarms() {
+        currentAlarms.clear();
+        waterTimes.clear();
+        waterId = 0;
+        waterTitle = "";
+    }
+    public void finishAlarms() {
+        ReminderScheduler.reconcile(this, currentAlarms, waterId, waterTitle, waterTimes);
+    }
+    public void clearReminderMoves() {
+        ReminderScheduler.clearMoves(this);
+    }
+
+    public String moveHabitReminder(int habitId, int minute) {
+        return ReminderScheduler.moveToday(this, habitId, minute);
+    }
+
+    public void refreshAlarms() { ReminderScheduler.scheduleAll(this); }
+
     public void scheduleHabit(int habitId, String title, int hour24, int minute) {
+        if (habitId < 0 && habitId >= -1000000000) {
+            waterTimes.add(hour24 * 60 + minute);
+            waterId = -habitId;
+            waterTitle = title;
+            return;
+        }
+        currentAlarms.add(habitId);
         ReminderScheduler.scheduleHabitReminder(this, habitId, title, hour24, minute);
     }
 
@@ -279,7 +436,9 @@ public class MainActivity extends NativeActivity {
 
     // Called from Rust via JNI from the Settings page
     public void setRemindersEnabled(boolean enabled) {
+        boolean wasEnabled = ReminderScheduler.isRemindersEnabled(this);
         ReminderScheduler.setRemindersEnabled(this, enabled);
+        if (!wasEnabled && enabled && hasWindowFocus()) requestNotificationPermissionDelayed();
     }
 
     public void setWaterRemindersEnabled(boolean enabled) {
@@ -294,29 +453,10 @@ public class MainActivity extends NativeActivity {
         ReminderScheduler.setDailySummary(this, enabled, hour24);
     }
 
-    public void backupNow() {
-        new Thread(() -> {
-            File localFile = new File(getFilesDir(), DATA_FILE);
-            if (!localFile.exists() || localFile.length() == 0) {
-                runOnUiThread(() -> Toast.makeText(this, "No data to back up yet", Toast.LENGTH_SHORT).show());
-                return;
-            }
-            boolean ok = writeBackupToDownloads(localFile);
-            if (ok) {
-                getSharedPreferences("backup_prefs", Context.MODE_PRIVATE)
-                    .edit()
-                    .putLong("last_auto_backup_ms", System.currentTimeMillis())
-                    .apply();
-                runOnUiThread(() -> Toast.makeText(this, "Saved to Downloads/Improved", Toast.LENGTH_SHORT).show());
-            } else {
-                runOnUiThread(() -> Toast.makeText(this, "Backup failed", Toast.LENGTH_SHORT).show());
-            }
-        }, "manual-backup").start();
-    }
-
     public String getLastBackupLabel() {
-        long ms = getSharedPreferences("backup_prefs", Context.MODE_PRIVATE)
-            .getLong("last_auto_backup_ms", 0L);
+        SharedPreferences prefs = getSharedPreferences("backup_prefs", Context.MODE_PRIVATE);
+        long ms = Math.max(prefs.getLong("last_auto_backup_ms", 0L),
+                prefs.getLong("last_manual_backup_ms", 0L));
         if (ms <= 0L) return "No backup yet";
         String fmt = new SimpleDateFormat("d MMM, HH:mm", Locale.US).format(new Date(ms));
         return "Last backup: " + fmt;

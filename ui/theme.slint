@@ -8,8 +8,13 @@ import "./fonts/Poppins-ExtraBold.ttf";
 export global Theme {
     in property <bool> dark-mode: true;
 
+    in property <bool> large;
+    in property <bool> reduced;
+    in property <bool> amoled;
+    in property <bool> compact;
+    in property <int> accent-index;
     // Core Palette
-    out property <color> bg: root.dark-mode ? #0e0e11 : #f8f7f5;
+    out property <color> bg: root.dark-mode ? (root.amoled ? #000000 : #0e0e11) : #f8f7f5;
     out property <color> surface: root.dark-mode ? #151519 : #ffffff;
     out property <color> surface-modal: root.dark-mode ? #16161a : #ffffff;
     out property <color> surface-muted: root.dark-mode ? #202026 : #ececef;
@@ -23,14 +28,16 @@ export global Theme {
     out property <color> text-muted: root.dark-mode ? #a1a1aa : #52525b;
     out property <color> on-primary: root.dark-mode ? #09090b : #f8fafc;
     // Dark: translucent glass pearl white | Light: crisp elevated ink charcoal
-    out property <color> selected-bg: root.dark-mode ? #d9dfe84a : #18181b;
+    out property <color> selected-bg: root.dark-mode ? root.accent-green.with-alpha(0.24) : #18181b;
     out property <color> selected-pressed: root.dark-mode ? #d9dfe862 : #27272a;
     out property <color> selected-border: transparent;
     out property <color> selected-fg: root.dark-mode ? #fafafa : #fafafa;
     out property <color> shadow-color: root.dark-mode ? #00000060 : #00000022;
 
     // Semantic Status Colors
-    out property <color> accent-green: #22c55e;
+    out property <color> accent-green: root.accent-index == 1 ? #38bdf8
+        : root.accent-index == 2 ? #a78bfa : root.accent-index == 3 ? #fb7185
+        : root.accent-index == 4 ? #f59e0b : root.accent-index == 5 ? #2dd4bf : #22c55e;
     out property <color> accent-amber: #f59e0b;
     out property <color> accent-red: #ef4444;
 
@@ -159,6 +166,10 @@ export struct HabitItem {
     group-header: string,
     completed: bool,
     skipped: bool,
+    status: int,
+    unit: string,
+    water: bool,
+    serving-ml: int,
     tap-count: int,
     target-count: int,
     step-ring-path: string,
@@ -230,9 +241,6 @@ export struct HabitStatItem {
     category: int,
     icon-id: int,
     rate: int,
-    rolling-7: int,
-    done-days: int,
-    due-days: int,
     streak: int,
 }
 
@@ -243,6 +251,7 @@ export struct HabitInfoDay {
 }
 
 export struct DayHabitDetail {
+    id: int,
     title: string,
     category: int,
     icon-id: int,
@@ -251,6 +260,7 @@ export struct DayHabitDetail {
 }
 
 export struct NoteHistoryItem {
+    pinned: bool,
     day-str: string,
     date-label: string,
     mood: int,
@@ -260,3 +270,9 @@ export struct NoteHistoryItem {
 }
 
 // Clean neutral week day pill (no red tint)
+
+export struct TrendMetric {
+    label: string,
+    value: string,
+    detail: string,
+}

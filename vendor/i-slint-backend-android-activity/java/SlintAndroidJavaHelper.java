@@ -496,13 +496,32 @@ public class SlintAndroidJavaHelper {
         mActivity.addContentView(mInputView, params);
         View rootView = rootView();
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            rootView.setOnApplyWindowInsetsListener((v, insets) -> dispatchInsets(insets));
+            // onApplyWindowInsets reports the final IME size before onProgress starts.
+            // During an animation, forward the interpolated frames only.
+            final java.util.Set<WindowInsetsAnimation> imeAnimations = new java.util.HashSet<>();
+            rootView.setOnApplyWindowInsetsListener((v, insets) ->
+                    imeAnimations.isEmpty() ? dispatchInsets(insets) : insets);
             // Attach the IME animation callback to the input view rather than the
             // decor root: some OEM ROMs fail to render the IME surface when an
             // animation callback is installed on the window's root view.
             mInputView.setWindowInsetsAnimationCallback(
                     new WindowInsetsAnimation.Callback(
                             WindowInsetsAnimation.Callback.DISPATCH_MODE_CONTINUE_ON_SUBTREE) {
+                        @Override
+                        public void onPrepare(WindowInsetsAnimation animation) {
+                            if ((animation.getTypeMask() & WindowInsets.Type.ime()) != 0) {
+                                imeAnimations.add(animation);
+                            }
+                        }
+
+                        @Override
+                        public void onEnd(WindowInsetsAnimation animation) {
+                            if (imeAnimations.remove(animation) && imeAnimations.isEmpty()) {
+                                WindowInsets current = rootView.getRootWindowInsets();
+                                if (current != null) dispatchInsets(current);
+                            }
+                        }
+
                         @Override
                         public WindowInsets onProgress(WindowInsets insets,
                                 List<WindowInsetsAnimation> runningAnimations) {

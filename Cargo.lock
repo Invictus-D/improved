@@ -3703,6 +3703,7 @@ dependencies = [
 name = "slint_habit_tracker"
 version = "1.0.0-beta"
 dependencies = [
+ "i-slint-core",
  "jni 0.22.4",
  "slint",
  "slint-build",

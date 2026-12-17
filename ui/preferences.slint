@@ -1,0 +1,122 @@
+import { Theme } from "./theme.slint";
+
+export component Group inherits Rectangle {
+    in property <string> heading;
+    background: Theme.surface;
+    border-radius: 20px;
+    border-color: Theme.border;
+    border-width: 1px;
+    height: stack.preferred-height;
+    stack := VerticalLayout {
+        padding: 16px;
+        padding-top: 10px;
+        padding-bottom: 10px;
+        spacing: 4px;
+        if root.heading != "" : Text {
+            height: 34px; vertical-alignment: center;
+            text: root.heading; font-size: 12px; font-weight: 700;
+            color: Theme.text-muted;
+        }
+        @children
+    }
+}
+
+export component SettingLink inherits Rectangle {
+    in property <string> title;
+    in property <string> detail;
+    in property <string> icon;
+    in property <color> tint: Theme.accent-green;
+    in property <bool> danger;
+    callback clicked();
+    height: root.detail == "" ? 46px : Theme.large ? 76px : 66px;
+    background: touch.pressed ? Theme.surface-muted : transparent;
+    border-radius: 12px;
+    HorizontalLayout {
+        spacing: 12px;
+        if root.icon != "" : Rectangle {
+            height: 40px; width: 40px; y: (parent.height - self.height) / 2;
+            border-radius: 13px; background: root.tint.with-alpha(0.14);
+            Path {
+                width: 22px; height: 22px; x: 9px; y: 9px;
+                viewbox-width: 24; viewbox-height: 24;
+                commands: root.icon; fill: transparent; stroke: Theme.dark-mode ? root.tint : root.tint.darker(30%);
+                stroke-width: 1.8px; stroke-line-join: round; stroke-line-cap: round;
+            }
+        }
+        VerticalLayout {
+            alignment: center; spacing: 2px;
+            Text {
+                text: root.title; font-size: Theme.large ? 16px : 14px; font-weight: 600;
+                color: root.danger ? (Theme.dark-mode ? #ff8585 : #b91c1c) : Theme.text-primary;
+                overflow: elide;
+            }
+            if root.detail != "" : Text {
+                text: root.detail; color: Theme.text-muted;
+                font-size: Theme.large ? 13px : 11px; overflow: elide;
+            }
+        }
+        Rectangle {
+            width: 16px;
+            Path {
+                width: 8px; height: 14px; y: (parent.height - self.height)/2;
+                viewbox-width: 8; viewbox-height: 14;
+                commands: "M 1 1 L 7 7 L 1 13"; stroke: Theme.text-muted;
+                stroke-width: 1.7px; fill: transparent;
+            }
+        }
+    }
+    touch := TouchArea {
+        accessible-role: button; accessible-label: root.title + " " + root.detail;
+        accessible-action-default => { root.clicked(); }
+        clicked => { root.clicked(); }
+    }
+}
+
+export component Segments inherits Rectangle {
+    in property <[string]> options;
+    in property <int> selected;
+    callback pick(int);
+    height: 44px; border-radius: 14px; background: Theme.surface-muted;
+    HorizontalLayout {
+        padding: 3px; spacing: 2px;
+        for option[i] in root.options : Rectangle {
+            horizontal-stretch: 1;
+            border-radius: 11px;
+            background: root.selected == i ? Theme.surface : press.pressed ? Theme.border : transparent;
+            border-width: root.selected == i ? 1px : 0;
+            border-color: Theme.border;
+            Text {
+                text: option; horizontal-alignment: center; vertical-alignment: center;
+                font-size: Theme.large ? 14px : 12px; font-weight: root.selected == i ? 700 : 500;
+                color: root.selected == i ? Theme.text-primary : Theme.text-muted; overflow: elide;
+            }
+            press := TouchArea {
+                accessible-role: button; accessible-label: option; accessible-checked: root.selected == i;
+                accessible-action-default => { root.pick(i); }
+                clicked => { root.pick(i); }
+            }
+        }
+    }
+}
+
+export component TimeStep inherits HorizontalLayout {
+    in property <string> title;
+    in property <string> value;
+    callback adjust(int);
+    height: 46px; spacing: 6px;
+    Text { text: root.title; vertical-alignment: center; color: Theme.text-secondary; font-size: 13px; }
+    for direction in [-1,0,1] : Rectangle {
+        width: direction == 0 ? 80px : 42px; border-radius: 12px;
+        background: direction == 0 ? transparent : Theme.surface-muted;
+        Text {
+            text: direction == 0 ? root.value : direction < 0 ? "−" : "+";
+            horizontal-alignment: center; vertical-alignment: center; color: Theme.text-primary;
+            font-size: direction == 0 ? 13px : 19px; font-weight: 600;
+        }
+        if direction != 0 : TouchArea {
+            accessible-role: button; accessible-label: root.title + (direction < 0 ? " minus one hour" : " plus one hour");
+            clicked => { root.adjust(direction); }
+            accessible-action-default => { root.adjust(direction); }
+        }
+    }
+}

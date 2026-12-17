@@ -411,6 +411,7 @@ impl AndroidWindowAdapter {
                             InputStatus::Handled
                         }
                         MotionAction::Down => {
+                            self.cancel_all_active_touches();
                             let position = position_for_event(motion_event, offset, scale);
 
                             // A tap dismisses the text selection menu, like in native text fields.
@@ -431,8 +432,6 @@ impl AndroidWindowAdapter {
                             );
                             self.long_press.replace(Some(LongPressDetection { position, _timer }));
                             if let Some(p) = motion_event.pointers().next() {
-                                // Android guarantees Action::Down starts a brand-new gesture; clear any stale pointers first.
-                                self.cancel_all_active_touches();
                                 let id = p.pointer_id();
                                 self.active_pointer_ids.borrow_mut().push(id);
                                 self.window.dispatch_event(WindowEvent::internal(

@@ -1,0 +1,611 @@
+import { Segments, Group } from "./preferences.slint";
+import { Field } from "./controls.slint";
+import { ChoiceChip } from "./components.slint";
+import { ScrollView } from "std-widgets.slint";
+import { Theme, HeatmapCell, DailyBarItem, MoodBarItem, HabitStatItem, DayHabitDetail, TrendMetric } from "./theme.slint";
+import { HeatTile } from "./components.slint";
+
+export component StatsView inherits ScrollView {
+    in property <string> avg-mood-label;
+    in property <int> best-streak;
+    in property <int> bucket-days;
+    in property <[DayHabitDetail]> cal-day-habits;
+    in property <string> calendar-month-label;
+    in property <int> current-streak;
+    in property <bool> dark-mode;
+    in property <[int]> activity-grid;
+    in property <[TrendMetric]> insights;
+    in property <string> range-message;
+    property <int> section;
+    changed section => { root.content-y = 0px; root.nav-hidden = false; }
+    property <bool> custom;
+    callback use-range(string,string);
+    in property <int> graph-days;
+    in property <[HabitStatItem]> habit-stats;
+    in property <[HeatmapCell]> heatmap;
+    property <length> last-stats-y;
+    in property <int> month-rate;
+    in property <[MoodBarItem]> mood-bars;
+    in-out property <bool> nav-hidden;
+    callback next-month();
+    callback edit-checkin(int);
+    callback open-calendar-date(string);
+    callback weekly-review();
+    callback open-habit-info(int);
+    callback prev-month();
+    callback select-calendar-date(string);
+    in-out property <string> selected-bar-label;
+    in-out property <string> selected-cal-date;
+    in-out property <string> selected-day-label;
+    in-out property <string> selected-mood-label;
+    callback set-graph-days(int);
+    callback share-stats();
+    in property <int> total-checkins;
+    in property <bool> week-start-sun;
+    in property <[DailyBarItem]> weekly-bars;
+    width: 100%;
+    height: 100%;
+    vertical-scrollbar-policy: always-off;
+    horizontal-scrollbar-policy: always-off;
+    scrolled => {
+        if self.content-y > -12px {
+            root.nav-hidden = false;
+        } else if self.content-y < root.last-stats-y - 8px {
+            root.nav-hidden = true;
+        } else if self.content-y > root.last-stats-y + 8px {
+            root.nav-hidden = false;
+        }
+        root.last-stats-y = self.content-y;
+    }
+
+    VerticalLayout {
+        width: parent.visible-width;
+        spacing: 12px;
+        padding-bottom: 120px;
+        alignment: start;
+
+        Segments {
+            options: ["Habits","Mood","Trends","Calendar"];
+            selected: root.section; pick(i) => { root.section = i; }
+        }
+        if root.section == 0 : Group {
+            heading: "Overview";
+            HorizontalLayout {
+                height: 60px; spacing: 4px;
+                for metric in [{name:"80% streak",value:root.current-streak+"d"},{name:"Habit best",value:root.best-streak+"d"},{name:"Check-ins",value:root.total-checkins+""}] : VerticalLayout {
+                    horizontal-stretch: 1;
+                    Text { text: metric.value; color: Theme.text-primary; font-size: 21px; font-weight: 700; horizontal-alignment: center; }
+                    Text { text: metric.name; color: Theme.text-muted; font-size: Theme.large ? 12px : 11px; horizontal-alignment: center; overflow: elide; }
+                }
+            }
+        }
+        if root.section < 2 : Group {
+            Segments {
+                options: ["7D","14D","30D","All","Dates"];
+                selected: root.custom || root.graph-days < 0 ? 4 : root.graph-days == 7 ? 0 : root.graph-days == 14 ? 1 : root.graph-days == 30 ? 2 : 3;
+                pick(i) => {
+                    if i == 4 { root.custom = !root.custom; }
+                    else { root.custom = false; root.set-graph-days([7,14,30,0][i]); }
+                }
+            }
+                if root.custom : VerticalLayout {
+                    spacing: 5px;
+                    since := Field { hint: "From  YYYY-MM-DD"; }
+                    until := Field { hint: "To  YYYY-MM-DD"; }
+                    ChoiceChip { label: "Apply to charts"; clicked => { root.use-range(since.value,until.value); } }
+                }
+                if root.range-message != "" : Text { text: root.range-message; wrap: word-wrap; color: Theme.text-secondary; font-size: 12px; }
+        }
+        if root.section == 0 && root.weekly-bars.length > 0 : Rectangle {
+            background: Theme.surface; border-radius: 20px;
+            VerticalLayout {
+                padding: 16px; spacing: 10px;
+                HorizontalLayout {
+                    Text { text: root.bucket-days > 1 ? root.bucket-days + "-day bars" : "Completion"; color: Theme.text-primary; font-size: 15px; font-weight: 700; vertical-alignment: center; }
+                    ChoiceChip { label: "Share report"; dark-mode: root.dark-mode; clicked => { root.share-stats(); } }
+                }
+                HorizontalLayout {
+                    spacing: root.graph-days == 7 ? 8px : (root.graph-days == 14 ? 4px : 2px);
+                    height: 108px;
+
+                    for bar in root.weekly-bars : Rectangle {
+                        horizontal-stretch: 1;
+                        background: transparent;
+
+                        VerticalLayout {
+                            spacing: 5px;
+                            alignment: end;
+
+                            if root.graph-days == 7 : Text {
+                                text: bar.percent + "%";
+                                color: bar.is-today
+                                    ? (root.dark-mode ? #fafafa : #09090b)
+                                    : #71717a;
+                                font-size: 9px;
+                                font-weight: 700;
+                                horizontal-alignment: center;
+                            }
+
+                            Rectangle {
+                                height: root.graph-days == 14 ? 76px : 64px;
+                                border-radius: root.graph-days == 14 ? 5px : 8px;
+                                background: root.dark-mode ? #202026 : #f4f4f5;
+                                clip: true;
+
+                                Rectangle {
+                                    x: 0;
+                                    y: parent.height - (parent.height * bar.percent / 100);
+                                    width: parent.width;
+                                    height: bar.percent == 0 ? 4px : (parent.height * bar.percent / 100);
+                                    border-radius: root.graph-days == 14 ? 5px : 8px;
+                                    background: bar.level == 3 ? #22c55e
+                                        : bar.level == 2 ? #f59e0b
+                                        : bar.level == 1 ? #ef4444
+                                        : (root.dark-mode ? #2e2e35 : #d4d4d8);
+
+                                    animate height { duration: Theme.reduced ? 0ms : 300ms; easing: cubic-bezier(0.22, 1, 0.36, 1); }
+                                    animate y { duration: Theme.reduced ? 0ms : 300ms; easing: cubic-bezier(0.22, 1, 0.36, 1); }
+                                    animate background { duration: Theme.reduced ? 0ms : 220ms; }
+                                }
+                            }
+
+                            Text {
+                                text: bar.label;
+                                color: bar.is-today
+                                    ? (root.dark-mode ? #fafafa : #09090b)
+                                    : #71717a;
+                                font-size: root.graph-days == 14 ? 9px : 11px;
+                                font-weight: bar.is-today ? 800 : 600;
+                                horizontal-alignment: center;
+                            }
+                        }
+
+                        TouchArea {
+                            clicked => {
+                                root.selected-bar-label = bar.date-str + "  ·  " + bar.done-count + " / " + bar.due-count + " completed (" + bar.percent + "%)";
+                            }
+                        }
+                    }
+                }
+
+                if root.selected-bar-label != "" : Rectangle {
+                    height: 28px;
+                    border-radius: 9px;
+                    background: root.dark-mode ? #202026 : #f4f4f5;
+
+                    Text {
+                        text: root.selected-bar-label; overflow: elide;
+                        color: root.dark-mode ? #d4d4d8 : #27272a;
+                        font-size: 11px;
+                        font-weight: 600;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                }
+            }
+        }
+
+        // Per-Habit Breakdown Card (rate + progress bar + streak)
+        if root.section == 0 && root.habit-stats.length > 0 : Rectangle {
+            border-radius: 24px;
+            background: Theme.surface;
+            border-width: 1px;
+            border-color: Theme.border;
+
+            VerticalLayout {
+                padding: 16px;
+                spacing: 12px;
+
+                HorizontalLayout {
+                    alignment: space-between;
+                    Text {
+                        text: "Per-habit breakdown";
+                        color: Theme.text-primary;
+                        font-size: 15px;
+                        font-weight: 700;
+                    }
+                    Text {
+                        text: root.graph-days < 0 ? "Custom" : root.graph-days == 0 ? "All time" : root.graph-days + "D";
+                        color: Theme.text-muted;
+                        font-size: 11px;
+                        font-weight: 700;
+                        vertical-alignment: center;
+                    }
+                }
+
+                for hs[idx] in root.habit-stats : Rectangle {
+                    height: hs-inner.preferred-height;
+                    border-radius: 10px;
+                    background: hs-touch.pressed ? Theme.surface-muted : transparent;
+
+                    hs-touch := TouchArea {
+                        clicked => {
+                            root.open-habit-info(hs.id);
+                        }
+                    }
+
+                    hs-inner := VerticalLayout {
+                        spacing: 7px;
+
+                        property <color> bar-col: hs.rate >= 80 ? #22c55e
+                            : hs.rate >= 50 ? #f59e0b
+                            : #ef4444;
+
+                        if idx > 0 : Rectangle {
+                            height: 1px;
+                            background: Theme.border;
+                        }
+
+                        HorizontalLayout {
+                            spacing: 10px;
+                            alignment: space-between;
+
+                            VerticalLayout {
+                                horizontal-stretch: 1;
+                                spacing: 2px;
+
+                                Text {
+                                    text: hs.title;
+                                    color: Theme.text-primary;
+                                    font-size: Theme.large ? 13px + 2px : 13px;
+                                    font-weight: 600;
+                                    horizontal-alignment: left;
+                                    overflow: elide;
+                                }
+
+                                Text {
+                                    text: hs.streak + "d streak";
+                                    color: Theme.text-muted;
+                                    font-size: 10px;
+                                    font-weight: 500;
+                                    horizontal-alignment: left;
+                                }
+                            }
+
+                            Text {
+                                text: hs.rate + "%";
+                                color: bar-col;
+                                font-size: 15px;
+                                font-weight: 700;
+                                vertical-alignment: center;
+                            }
+                        }
+
+                        Rectangle {
+                            height: 8px;
+                            border-radius: 4px;
+                            background: Theme.surface-muted;
+                            clip: true;
+
+                            Rectangle {
+                                x: 0;
+                                y: 0;
+                                width: parent.width * hs.rate / 100;
+                                height: parent.height;
+                                border-radius: 4px;
+                                background: bar-col.with-alpha(0.82);
+
+                                animate width { duration: Theme.reduced ? 0ms : 300ms; easing: cubic-bezier(0.22, 1, 0.36, 1); }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Mood History Graph Card (Low / Okay / Good / Great)
+        if root.section == 1 && root.mood-bars.length > 0 : Rectangle {
+            border-radius: Theme.radius-xl;
+            background: Theme.surface;
+            border-width: 1px;
+            border-color: Theme.border;
+
+            VerticalLayout {
+                padding: 16px;
+                spacing: 12px;
+
+                HorizontalLayout {
+                    alignment: space-between;
+                    Text {
+                        text: "Mood history";
+                        color: Theme.text-primary;
+                        font-size: 15px;
+                        font-weight: 700;
+                        vertical-alignment: center;
+                    }
+                    Text {
+                        text: root.avg-mood-label;
+                        color: Theme.text-muted;
+                        font-size: 11px;
+                        font-weight: 700;
+                        vertical-alignment: center;
+                    }
+                }
+
+                HorizontalLayout {
+                    spacing: root.graph-days == 7 ? 8px : (root.graph-days == 14 ? 4px : 2px);
+                    height: 92px;
+
+                    for mb in root.mood-bars : Rectangle {
+                        horizontal-stretch: 1;
+                        background: transparent;
+
+                        VerticalLayout {
+                            spacing: 5px;
+                            alignment: end;
+
+                            Rectangle {
+                                height: 64px;
+                                border-radius: root.graph-days == 7 ? 8px : 5px;
+                                background: Theme.surface-muted;
+                                clip: true;
+
+                                Rectangle {
+                                    x: 0;
+                                    y: parent.height - (parent.height * mb.percent / 100);
+                                    width: parent.width;
+                                    height: mb.mood == 0 ? 3px : (parent.height * mb.percent / 100);
+                                    border-radius: root.graph-days == 7 ? 8px : 5px;
+                                    background: mb.mood == 4 ? #22c55e
+                                        : mb.mood == 3 ? #38bdf8
+                                        : mb.mood == 2 ? #f59e0b
+                                        : mb.mood == 1 ? #ef4444
+                                        : (root.dark-mode ? #2e2e35 : #d4d4d8);
+
+                                    animate height { duration: Theme.reduced ? 0ms : 280ms; easing: cubic-bezier(0.22, 1, 0.36, 1); }
+                                    animate y { duration: Theme.reduced ? 0ms : 280ms; easing: cubic-bezier(0.22, 1, 0.36, 1); }
+                                }
+                            }
+
+                            Text {
+                                text: mb.label;
+                                color: mb.is-today ? Theme.text-primary : Theme.text-muted;
+                                font-size: root.graph-days == 7 ? 11px : 9px;
+                                font-weight: mb.is-today ? 800 : 600;
+                                horizontal-alignment: center;
+                            }
+                        }
+
+                        TouchArea {
+                            clicked => {
+                                root.selected-mood-label = mb.mood == 0
+                                    ? mb.date-str + "  ·  No mood logged"
+                                    : mb.date-str + "  ·  " + mb.mood-label + (mb.note != "" ? "  ·  " + mb.note : "");
+                            }
+                        }
+                    }
+                }
+
+                HorizontalLayout {
+                    spacing: 10px;
+                    alignment: center;
+                    HorizontalLayout { spacing: 4px; alignment: center; Rectangle { width: 8px; height: 8px; border-radius: 3px; background: #22c55e; } Text { text: "Great"; color: Theme.text-muted; font-size: 9px; font-weight: 600; } }
+                    HorizontalLayout { spacing: 4px; alignment: center; Rectangle { width: 8px; height: 8px; border-radius: 3px; background: #38bdf8; } Text { text: "Good"; color: Theme.text-muted; font-size: 9px; font-weight: 600; } }
+                    HorizontalLayout { spacing: 4px; alignment: center; Rectangle { width: 8px; height: 8px; border-radius: 3px; background: #f59e0b; } Text { text: "Okay"; color: Theme.text-muted; font-size: 9px; font-weight: 600; } }
+                    HorizontalLayout { spacing: 4px; alignment: center; Rectangle { width: 8px; height: 8px; border-radius: 3px; background: #ef4444; } Text { text: "Low"; color: Theme.text-muted; font-size: 9px; font-weight: 600; } }
+                }
+
+                if root.selected-mood-label != "" : Rectangle {
+                    height: 28px;
+                    border-radius: 9px;
+                    background: Theme.surface-muted;
+
+                    Text {
+                        text: root.selected-mood-label;
+                        color: Theme.text-secondary;
+                        font-size: 11px;
+                        font-weight: 600;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                        overflow: elide;
+                    }
+                }
+            }
+        }
+
+        if root.section == 2 : Rectangle {
+            background: Theme.surface-modal; border-radius: 22px;
+            height: insight-stack.preferred-height;
+            insight-stack := VerticalLayout {
+                padding: 16px; spacing: 10px;
+                HorizontalLayout {
+                    Text { text: "Last 52 weeks"; color: Theme.text-primary; font-weight: 700; font-size: 16px; vertical-alignment: center; }
+                }
+                Rectangle {
+                    height: 65px;
+                    for value[i] in root.activity-grid : Rectangle {
+                        x: Math.floor(i / 7) * parent.width / 53;
+                        y: Math.mod(i,7) * 9px;
+                        width: parent.width / 53 - 1px; height: 8px; border-radius: 1px;
+                        background: value < 0 ? (root.dark-mode ? #353741 : #dedfe4)
+                            : value == 0 ? (root.dark-mode ? #b94c56 : #d95a64)
+                            : value < 50 ? (root.dark-mode ? #23583d : #a3d9b5)
+                            : value < 80 ? (root.dark-mode ? #318b55 : #54ad74)
+                            : (root.dark-mode ? #65d782 : #1d7949);
+                    }
+                }
+                HorizontalLayout {
+                    spacing: 10px;
+                    for key in [{label:"No data", tint:#858695}, {label:"Missed", tint:#d95a64}, {label:"Completed", tint:#38a462}] : HorizontalLayout {
+                        spacing: 4px;
+                        Rectangle { width: 8px; height: 8px; border-radius: 2px; background: key.tint; }
+                        Text { text: key.label; color: Theme.text-secondary; font-size: 10px; }
+                    }
+                }
+            }
+        }
+        if root.section == 2 : Group {
+            HorizontalLayout {
+                height: 44px;
+                Text { text: "Patterns"; font-size: 17px; font-weight: 700; color: Theme.text-primary; vertical-alignment: center; }
+                ChoiceChip { label: "Weekly review"; dark-mode: root.dark-mode; clicked => { root.weekly-review(); } }
+            }
+            VerticalLayout {
+                spacing: 7px;
+                for metric in root.insights : Rectangle {
+                    border-radius: 13px; background: Theme.surface-muted;
+                    height: metric-content.preferred-height;
+                    metric-content := VerticalLayout {
+                        padding: 10px; padding-left: 12px; padding-right: 12px; spacing: 3px;
+                        HorizontalLayout {
+                            spacing: 8px;
+                            Text { text: metric.label; color: Theme.text-secondary; font-size: 12px; vertical-alignment: center; horizontal-stretch: 1; }
+                            Text { text: metric.value; color: Theme.text-primary; font-size: Theme.large ? 17px : 15px; font-weight: 700;
+                                horizontal-alignment: right; max-width: parent.width * 0.55; wrap: word-wrap; }
+                        }
+                        Text { text: metric.detail; color: Theme.text-muted; font-size: 11px; }
+                    }
+                }
+            }
+        }
+        // Sleek Borderless Soft-Tinted Monthly Calendar Card
+        if root.section == 3 && root.heatmap.length == 42 : Rectangle {
+            border-radius: 24px;
+            background: Theme.surface;
+            border-width: 1px;
+            border-color: Theme.border;
+
+            VerticalLayout {
+                padding: 14px;
+                spacing: 9px;
+                Text { text: root.month-rate + "% monthly completion"; horizontal-alignment: center; color: Theme.text-muted; font-size: 12px; }
+
+                HorizontalLayout {
+                    alignment: space-between;
+                    spacing: 8px;
+
+                    Rectangle {
+                        width: 32px; height: 32px; border-radius: 10px;
+                        background: root.dark-mode ? #202026 : #f4f4f5;
+                        Text { text: "‹"; color: root.dark-mode ? #fafafa : #09090b; font-size: 19px; font-weight: 600; horizontal-alignment: center; vertical-alignment: center; }
+                        TouchArea { clicked => { root.prev-month(); } }
+                    }
+
+                    Text {
+                        text: root.calendar-month-label;
+                        color: root.dark-mode ? #fafafa : #09090b;
+                        font-size: 15px;
+                        font-weight: 700;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+
+                    Rectangle {
+                        width: 32px; height: 32px; border-radius: 10px;
+                        background: root.dark-mode ? #202026 : #f4f4f5;
+                        Text { text: "›"; color: root.dark-mode ? #fafafa : #09090b; font-size: 19px; font-weight: 600; horizontal-alignment: center; vertical-alignment: center; }
+                        TouchArea { clicked => { root.next-month(); } }
+                    }
+                }
+
+                HorizontalLayout {
+                    spacing: 5px;
+                    Text { text: root.week-start-sun ? "S" : "M"; horizontal-stretch: 1; color: Theme.text-muted; font-size: 10px; font-weight: 700; horizontal-alignment: center; }
+                    Text { text: root.week-start-sun ? "M" : "T"; horizontal-stretch: 1; color: Theme.text-muted; font-size: 10px; font-weight: 700; horizontal-alignment: center; }
+                    Text { text: root.week-start-sun ? "T" : "W"; horizontal-stretch: 1; color: Theme.text-muted; font-size: 10px; font-weight: 700; horizontal-alignment: center; }
+                    Text { text: root.week-start-sun ? "W" : "T"; horizontal-stretch: 1; color: Theme.text-muted; font-size: 10px; font-weight: 700; horizontal-alignment: center; }
+                    Text { text: root.week-start-sun ? "T" : "F"; horizontal-stretch: 1; color: Theme.text-muted; font-size: 10px; font-weight: 700; horizontal-alignment: center; }
+                    Text { text: root.week-start-sun ? "F" : "S"; horizontal-stretch: 1; color: Theme.text-muted; font-size: 10px; font-weight: 700; horizontal-alignment: center; }
+                    Text { text: root.week-start-sun ? "S" : "S"; horizontal-stretch: 1; color: Theme.text-muted; font-size: 10px; font-weight: 700; horizontal-alignment: center; }
+                }
+
+                for r in 6 : HorizontalLayout {
+                    spacing: 5px;
+                    for c in 7 : HeatTile {
+                        height: 34px;
+                        cell: root.heatmap[r * 7 + c];
+                        dark-mode: root.dark-mode;
+                        is-selected: root.selected-cal-date != "" && root.selected-cal-date == root.heatmap[r * 7 + c].date-str;
+                        clicked => { root.select-calendar-date(root.heatmap[r * 7 + c].date-str); }
+                    }
+                }
+
+                VerticalLayout {
+                    spacing: 6px;
+                    padding-top: 2px;
+
+                    HorizontalLayout {
+                        spacing: 10px;
+                        alignment: center;
+                        HorizontalLayout {
+                            spacing: 4px; alignment: center;
+                            Rectangle { width: 9px; height: 9px; border-radius: 3px; background: root.dark-mode ? #1c1c20 : #e4e4e7; }
+                            Text { text: "No data"; color: #71717a; font-size: 9px; font-weight: 600; vertical-alignment: center; }
+                        }
+                        HorizontalLayout {
+                            spacing: 4px; alignment: center;
+                            Rectangle { width: 9px; height: 9px; border-radius: 3px; background: root.dark-mode ? #2c2c35 : #d4d4d8; }
+                            Text { text: "Missed"; color: #71717a; font-size: 9px; font-weight: 600; vertical-alignment: center; }
+                        }
+                        HorizontalLayout {
+                            spacing: 4px; alignment: center;
+                            Rectangle { width: 9px; height: 9px; border-radius: 3px; background: #22c55e28; }
+                            Text { text: "<50%"; color: #71717a; font-size: 9px; font-weight: 600; vertical-alignment: center; }
+                        }
+                        HorizontalLayout {
+                            spacing: 4px; alignment: center;
+                            Rectangle { width: 9px; height: 9px; border-radius: 3px; background: #22c55e52; }
+                            Text { text: "50-79%"; color: #71717a; font-size: 9px; font-weight: 600; vertical-alignment: center; }
+                        }
+                        HorizontalLayout {
+                            spacing: 4px; alignment: center;
+                            Rectangle { width: 9px; height: 9px; border-radius: 3px; background: #22c55e8a; }
+                            Text { text: "80%+"; color: #71717a; font-size: 9px; font-weight: 600; vertical-alignment: center; }
+                        }
+                    }
+
+                    Text {
+                        text: root.selected-day-label;
+                        color: root.dark-mode ? #d4d4d8 : #27272a;
+                        font-size: 10px;
+                        font-weight: 700;
+                        horizontal-alignment: center;
+                        overflow: elide;
+                    }
+                }
+
+                if root.selected-cal-date != "" : ChoiceChip {
+                    label: "Open day in Today";
+                    dark-mode: root.dark-mode;
+                    clicked => { root.open-calendar-date(root.selected-cal-date); }
+                }
+
+                // Selected Calendar Day habits list
+                if root.selected-cal-date != "" && root.cal-day-habits.length > 0 : VerticalLayout {
+                    spacing: 5px;
+                    padding-top: 4px;
+
+                    for dh in root.cal-day-habits : HorizontalLayout {
+                        spacing: 8px;
+                        Rectangle {
+                            width: 8px;
+                            height: 8px;
+                            border-radius: 4px;
+                            y: 4px;
+                            background: Theme.icon-color(dh.icon-id);
+                        }
+                        Text {
+                            horizontal-stretch: 1;
+                            text: dh.title;
+                            color: dh.completed ? Theme.text-primary : Theme.text-muted;
+                            font-size: Theme.large ? 12px + 2px : 12px;
+                            font-weight: dh.completed ? 600 : 500;
+                            overflow: elide;
+                            vertical-alignment: center;
+                        }
+                        Text {
+                            text: dh.status;
+                            color: dh.completed ? Theme.accent-green : Theme.text-muted;
+                            font-size: 11px;
+                            font-weight: 700;
+                            vertical-alignment: center;
+                        }
+                        ChoiceChip { label: "Edit"; dark-mode: root.dark-mode; clicked => { root.edit-checkin(dh.id); } }
+                    }
+                }
+
+            }
+        }
+
+    }
+}

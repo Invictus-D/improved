@@ -1,0 +1,288 @@
+use super::*;
+use slint::platform::{
+    self,
+    software_renderer::{MinimalSoftwareWindow, RepaintBufferType},
+    WindowAdapter,
+};
+use std::cell::Cell;
+
+struct TestPlatform(Rc<MinimalSoftwareWindow>, Rc<Cell<u64>>);
+impl platform::Platform for TestPlatform {
+    fn create_window_adapter(&self) -> Result<Rc<dyn WindowAdapter>, slint::PlatformError> {
+        Ok(self.0.clone())
+    }
+    fn duration_since_start(&self) -> Duration {
+        Duration::from_millis(self.1.get())
+    }
+}
+
+// Render the real component. Track the green Save button, including the frames between
+// gaining focus and receiving the first IME inset and after an Android window resize.
+#[test]
+fn reflection_keyboard_water_and_navigation() {
+    let adapter = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+    let time = Rc::new(Cell::new(10));
+    platform::set_platform(Box::new(TestPlatform(adapter.clone(), time.clone()))).unwrap();
+    let ui = MainWindow::new().unwrap();
+    ui.set_show_welcome(false);
+    ui.set_edit_mood(4);
+    let history: Vec<_> = (0..1500)
+        .map(|i| NoteHistoryItem {
+            date_label: format!("Day {i}").into(),
+            note: "Testing a long list of reflections".into(),
+            ..Default::default()
+        })
+        .collect();
+    ui.set_note_history(ModelRc::new(VecModel::from(history)));
+    ui.set_show_note_modal(true);
+    ui.set_note_composer_open(true);
+    ui.show().unwrap();
+    let render = |height: u32, keyboard: u32| {
+        adapter.set_size(slint::PhysicalSize::new(390, height));
+        ui.window().set_virtual_keyboard(
+            slint::LogicalPosition::new(0., (800 - keyboard) as f32),
+            slint::LogicalSize::new(390., keyboard as f32),
+            i_slint_core::InternalToken,
+        );
+        time.set(time.get() + 16);
+        platform::update_timers_and_animations();
+        let mut pixels = vec![slint::Rgb8Pixel::default(); 390 * height as usize];
+        ui.window().request_redraw();
+        adapter.draw_if_needed(|r| {
+            r.render(&mut pixels, 390);
+        });
+        pixels.as_chunks::<390>().0.iter().rposition(|row| {
+            row.iter()
+                .filter(|p| p.g > 165 && p.r < 70 && p.b < 130)
+                .count()
+                > 200
+        })
+    };
+    render(800, 0);
+    time.set(500);
+    let rest = render(800, 0).unwrap();
+    let position = slint::LogicalPosition::new(180., 700.);
+    let button = platform::PointerEventButton::Left;
+    ui.window()
+        .dispatch_event(platform::WindowEvent::PointerPressed { position, button });
+    ui.window()
+        .dispatch_event(platform::WindowEvent::PointerReleased { position, button });
+    assert_eq!(render(800, 0), Some(rest));
+    assert!(ui.get_note_input_focused());
+    let mut previous = rest;
+    for k in [
+        12, 60, 130, 220, 280, 330, 380, 440, 490, 499, 500, 501, 550, 610,
+    ] {
+        let y = render(800, k).unwrap();
+        assert!(y <= previous);
+        assert_eq!(y + k as usize, rest);
+        previous = y;
+    }
+    for k in [550, 430, 300, 150, 0] {
+        let y = render(800, k).unwrap();
+        assert!(y >= previous);
+        previous = y;
+    }
+    assert_eq!(previous, rest);
+    assert_eq!(render(800, 330), render(470, 330));
+
+    // Select a serving inside the water card and use the progress control to log it.
+    ui.set_show_note_modal(false);
+    ui.set_habits(ModelRc::new(VecModel::from(vec![HabitItem {
+        id: 7,
+        title: "Water".into(),
+        water: true,
+        unit: "ml".into(),
+        tap_count: 1000,
+        target_count: 2000,
+        is_last: true,
+        ..Default::default()
+    }])));
+    use slint::Model;
+    let requests = Rc::new(RefCell::new(Vec::new()));
+    let records = requests.clone();
+    ui.on_toggle_habit(move |id, ml| records.borrow_mut().push((id, ml)));
+    let weak = ui.as_weak();
+    ui.on_select_water_serving(move |id, serving| {
+        let model = weak.unwrap().get_habits();
+        let mut habit = model.row_data(0).unwrap();
+        assert_eq!(id, habit.id);
+        habit.serving_ml = serving;
+        model.set_row_data(0, habit);
+    });
+    render(800, 0);
+    time.set(time.get() + 700);
+    render(800, 0);
+    let mut pixels = vec![slint::Rgb8Pixel::default(); 390 * 800];
+    ui.window().request_redraw();
+    adapter.draw_if_needed(|r| {
+        r.render(&mut pixels, 390);
+    });
+    let bar = pixels
+        .as_chunks::<390>()
+        .0
+        .iter()
+        .position(|row| {
+            row.iter()
+                .filter(|p| p.r == 34 && p.g == 184 && p.b == 229)
+                .count()
+                > 60
+        })
+        .expect("water progress visible");
+    let tap = |x, y| {
+        let position = slint::LogicalPosition::new(x, y);
+        ui.window()
+            .dispatch_event(platform::WindowEvent::PointerPressed { position, button });
+        ui.window()
+            .dispatch_event(platform::WindowEvent::PointerReleased { position, button });
+        render(800, 0);
+    };
+    let card_y = bar as f32 - 26.;
+    tap(190., card_y);
+    assert!(ui.get_show_water_serving());
+    tap(150., 718.);
+    assert!(!ui.get_show_water_serving());
+    assert!(requests.borrow().is_empty());
+    tap(343., card_y);
+    tap(343., card_y);
+    assert_eq!(*requests.borrow(), [(7, 500), (7, 500)]);
+    let model = ui.get_habits();
+    let mut completed = model.row_data(0).unwrap();
+    completed.completed = true;
+    completed.tap_count = completed.target_count;
+    model.set_row_data(0, completed);
+    tap(343., card_y);
+    assert_eq!(requests.borrow().len(), 2);
+
+    let gestures = Rc::new(RefCell::new(Vec::new()));
+    let skipped = gestures.clone();
+    ui.on_toggle_skip(move |id| skipped.borrow_mut().push((id, "skip")));
+    let edited = gestures.clone();
+    ui.on_open_edit(move |id| edited.borrow_mut().push((id, "edit")));
+    let drag = |from, to, dy| {
+        let start = slint::LogicalPosition::new(from, card_y);
+        let end = slint::LogicalPosition::new(to, card_y + dy);
+        ui.window()
+            .dispatch_event(platform::WindowEvent::PointerPressed {
+                position: start,
+                button,
+            });
+        ui.window()
+            .dispatch_event(platform::WindowEvent::PointerMoved { position: end });
+        ui.window()
+            .dispatch_event(platform::WindowEvent::PointerReleased {
+                position: end,
+                button,
+            });
+        render(800, 0);
+    };
+    drag(190., 211., 0.);
+    assert!(!ui.get_show_water_serving());
+    drag(190., 250., 3.);
+    drag(247., 181., 0.);
+    assert!(!ui.get_show_water_serving());
+    assert!(gestures.borrow().is_empty());
+    ui.set_show_settings(true);
+    render(800, 0);
+    for (index, y) in [135., 210., 280., 375., 445.].into_iter().enumerate() {
+        tap(162., y);
+        assert_eq!(
+            ui.get_settings_page(),
+            index as i32 + 1,
+            "Settings row {}",
+            index + 1
+        );
+        tap(36., 63.);
+        assert_eq!(ui.get_settings_page(), 0);
+    }
+    ui.set_show_settings(false);
+    ui.set_show_stats(true);
+    ui.set_activity_grid(ModelRc::new(VecModel::from(vec![50; 371])));
+    ui.set_weekly_bars(ModelRc::new(VecModel::from(vec![
+        DailyBarItem::default();
+        7
+    ])));
+    ui.set_mood_bars(ModelRc::new(VecModel::from(vec![
+        MoodBarItem::default();
+        7
+    ])));
+    ui.set_heatmap(ModelRc::new(VecModel::from(vec![
+        HeatmapCell::default();
+        42
+    ])));
+    ui.set_habit_stats(ModelRc::new(VecModel::from(vec![
+        HabitStatItem::default();
+        10
+    ])));
+    render(800, 0);
+    for x in [147., 239., 327., 60.] {
+        tap(x, 114.);
+    }
+
+    // Exercise the four destinations and the central action through real pointer events.
+    let reflected = Rc::new(Cell::new(false));
+    let opened = reflected.clone();
+    ui.on_open_note_sheet(move || opened.set(true));
+    ui.set_daily_mood(4);
+    ui.set_nav_hidden(false);
+    render(800, 0);
+    time.set(time.get() + 400);
+    render(800, 0);
+    tap(55., 745.);
+    assert!(!ui.get_show_stats() && !ui.get_show_settings());
+    tap(125., 745.);
+    assert!(reflected.get());
+    tap(265., 745.);
+    assert!(ui.get_show_stats());
+    tap(335., 745.);
+    assert!(ui.get_show_settings() && !ui.get_show_stats());
+    for dark in [true, false] {
+        ui.set_manual_dark(dark);
+        render(800, 0);
+        time.set(time.get() + 400);
+        render(800, 0);
+        let mut frame = vec![slint::Rgb8Pixel::default(); 390 * 800];
+        ui.window().request_redraw();
+        adapter.draw_if_needed(|r| {
+            r.render(&mut frame, 390);
+        });
+        if let Some(dir) = std::env::var_os("NAV_PREVIEW_DIR") {
+            let mut bytes = b"P6\n390 118\n255\n".to_vec();
+            for pixel in &frame[682 * 390..] {
+                bytes.extend([pixel.r, pixel.g, pixel.b]);
+            }
+            std::fs::write(
+                PathBuf::from(dir).join(format!("navigation-{dark}.ppm")),
+                bytes,
+            )
+            .unwrap();
+        }
+        let surface = frame[745 * 390 + 32];
+        assert_eq!(surface.r < 128, dark);
+        let add = frame[735 * 390 + 183];
+        assert!(add.g > add.r && add.g > add.b);
+    }
+    tap(195., 745.);
+    assert!(ui.get_show_add());
+    ui.set_show_add(false);
+    ui.set_habit_tool(4);
+    ui.set_review_edited(true);
+    ui.set_review_worked("Two walks\nOne study session".into());
+    let saves = Rc::new(Cell::new(0));
+    let saved = saves.clone();
+    ui.on_save_weekly_review(move || saved.set(saved.get() + 1));
+    render(800, 330);
+    let position = slint::LogicalPosition::new(60., 449.);
+    ui.window()
+        .dispatch_event(platform::WindowEvent::PointerPressed { position, button });
+    ui.window()
+        .dispatch_event(platform::WindowEvent::PointerReleased { position, button });
+    assert_eq!(saves.get(), 1);
+    assert_eq!(ui.get_habit_tool(), 4);
+    ui.set_goal_count("350".into());
+    assert_eq!(read_goal_count(&ui), Some(350));
+    ui.set_goal_count("0".into());
+    assert_eq!(read_goal_count(&ui), None);
+    ui.set_goal_count("2.5".into());
+    assert_eq!(read_goal_count(&ui), None);
+}

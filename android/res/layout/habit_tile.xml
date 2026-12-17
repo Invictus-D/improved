@@ -1,0 +1,4 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:orientation="vertical" android:padding="12dp" android:background="#151519" android:layout_width="match_parent" android:layout_height="match_parent">
+<TextView android:id="@+id/summary" android:text="Improved" android:textColor="#ffffff" android:textSize="16sp" android:maxLines="2" android:ellipsize="end" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"/>
+<Button android:id="@+id/checkin" android:text="Open" android:textColor="#101412" android:background="#71e89f" android:layout_width="match_parent" android:layout_height="44dp"/>
+</LinearLayout>

@@ -8,6 +8,11 @@ BUILD_TOOLS="$SDK_ROOT/build-tools/35.0.0"
 PLATFORM_JAR="$SDK_ROOT/platforms/android-35/android.jar"
 
 BUILD_MODE="${1:-release}"
+case "$BUILD_MODE" in
+    release|--debug) ;;
+    *) echo "Usage: $0 [release|--debug]" >&2; exit 2 ;;
+esac
+if [ "$#" -gt 1 ]; then echo "Unexpected extra arguments" >&2; exit 2; fi
 OUT_DIR="$PROJECT_DIR/build/apk"
 STAGE_DIR="$OUT_DIR/stage"
 LIB_DIR="$STAGE_DIR/lib/arm64-v8a"
@@ -47,7 +52,7 @@ export ANDROID_PLATFORM="35"
 
 echo "[1/6] Building Rust release shared library for arm64-v8a..."
 cd "$PROJECT_DIR"
-cargo ndk -t arm64-v8a -o "$OUT_DIR/jniLibs" build --release
+cargo ndk -t arm64-v8a -o "$OUT_DIR/jniLibs" build --release --locked
 
 echo "[2/6] Compiling Java notification & activity classes..."
 rm -rf "$JAVA_CLASSES_DIR" "$DEX_DIR"
@@ -97,7 +102,7 @@ echo "[4/6] Packaging native library & classes.dex into APK..."
 (cd "$STAGE_DIR" && zip -q -r -0 "$UNSIGNED_APK" lib classes.dex)
 
 echo "[5/6] Aligning APK..."
-"$BUILD_TOOLS/zipalign" -f 4 "$UNSIGNED_APK" "$ALIGNED_APK"
+"$BUILD_TOOLS/zipalign" -P 16 -f 4 "$UNSIGNED_APK" "$ALIGNED_APK"
 
 if [ "$BUILD_MODE" = "--debug" ]; then
     DEBUG_KS="$PROJECT_DIR/android/debug.keystore"
@@ -121,11 +126,12 @@ if [ "$BUILD_MODE" = "--debug" ]; then
         "$ALIGNED_APK"
 else
     echo "[6/6] Signing release APK with permanent release keystore..."
+    export STORE_PASSWORD KEY_PASSWORD
     "$BUILD_TOOLS/apksigner" sign \
         --ks "$STORE_FILE" \
         --ks-key-alias "$KEY_ALIAS" \
-        --ks-pass "pass:$STORE_PASSWORD" \
-        --key-pass "pass:$KEY_PASSWORD" \
+        --ks-pass env:STORE_PASSWORD \
+        --key-pass env:KEY_PASSWORD \
         --v1-signing-enabled true \
         --v2-signing-enabled true \
         --v3-signing-enabled true \

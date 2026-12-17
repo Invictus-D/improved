@@ -85,25 +85,25 @@ export component PrivacyPolicyModal inherits Rectangle {
                     Text {
                         text: "1. Zero Data Collection\nImproved does not collect, sell, upload, or share any personal data, analytics, crash logs, or telemetry. There are no ads and no INTERNET permission.";
                         color: Theme.text-secondary;
-                        font-size: 12px;
+                        font-size: Theme.large ? 12px + 2px : 12px;
                         wrap: word-wrap;
                     }
                     Text {
-                        text: "2. Local-Only Storage\nAll habits, streaks, mood logs, and daily notes stay strictly on your device in private app storage. Automatic cloud backup and device-to-device extraction are disabled.";
+                        text: "2. Local-Only Storage\nAll habits, streaks, mood logs, and daily notes are stored in private app storage unless copied or shared. Automatic cloud backup and device-to-device extraction are disabled.";
                         color: Theme.text-secondary;
-                        font-size: 12px;
+                        font-size: Theme.large ? 12px + 2px : 12px;
                         wrap: word-wrap;
                     }
                     Text {
                         text: "3. Permissions Used\n• Notifications (POST_NOTIFICATIONS): only to deliver your scheduled habit reminders.\n• Vibration (VIBRATE): optional haptic tick on check-in.\n• Boot Completed: restores reminders after restart.";
                         color: Theme.text-secondary;
-                        font-size: 12px;
+                        font-size: Theme.large ? 12px + 2px : 12px;
                         wrap: word-wrap;
                     }
                     Text {
-                        text: "4. Backups & Sharing\nExport, Import, and Share features run only when you tap them. Weekly auto-backup writes a local TSV copy to Downloads/Improved.";
+                        text: "4. Backups & Sharing\nExport, Import, and Share features run only when you tap them. Optional weekly copies include notes in plain text. Android 10+ uses Downloads/Improved. Older versions use app-specific storage. Clearing history leaves these copies intact.";
                         color: Theme.text-secondary;
-                        font-size: 12px;
+                        font-size: Theme.large ? 12px + 2px : 12px;
                         wrap: word-wrap;
                     }
                 }
@@ -116,7 +116,7 @@ export component PrivacyPolicyModal inherits Rectangle {
                 Text {
                     text: "Close";
                     color: Theme.selected-fg;
-                    font-size: 14px;
+                    font-size: Theme.large ? 14px + 2px : 14px;
                     font-weight: 700;
                     horizontal-alignment: center;
                     vertical-alignment: center;
@@ -230,7 +230,7 @@ export component LicensesModal inherits Rectangle {
                             Text {
                                 text: item.name;
                                 color: Theme.text-primary;
-                                font-size: 12px;
+                                font-size: Theme.large ? 12px + 2px : 12px;
                                 font-weight: 700;
                             }
                             Text {
@@ -257,7 +257,7 @@ export component LicensesModal inherits Rectangle {
                 Text {
                     text: "Close";
                     color: Theme.selected-fg;
-                    font-size: 14px;
+                    font-size: Theme.large ? 14px + 2px : 14px;
                     font-weight: 700;
                     horizontal-alignment: center;
                     vertical-alignment: center;
