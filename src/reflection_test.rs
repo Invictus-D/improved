@@ -143,15 +143,15 @@ fn reflection_keyboard_water_and_navigation() {
     tap(150., 718.);
     assert!(!ui.get_show_water_serving());
     assert!(requests.borrow().is_empty());
-    tap(343., card_y);
-    tap(343., card_y);
+    tap(50., card_y);
+    tap(50., card_y);
     assert_eq!(*requests.borrow(), [(7, 500), (7, 500)]);
     let model = ui.get_habits();
     let mut completed = model.row_data(0).unwrap();
     completed.completed = true;
     completed.tap_count = completed.target_count;
     model.set_row_data(0, completed);
-    tap(343., card_y);
+    tap(50., card_y);
     assert_eq!(requests.borrow().len(), 2);
 
     let gestures = Rc::new(RefCell::new(Vec::new()));
@@ -397,6 +397,148 @@ fn reflection_keyboard_water_and_navigation() {
         .dispatch_event(platform::WindowEvent::PointerReleased { position, button });
     assert_eq!(saves.get(), 1);
     assert_eq!(ui.get_habit_tool(), 4);
+    if let Some(dir) = std::env::var_os("TODAY_PREVIEW_DIR") {
+        ui.set_habit_tool(0);
+        ui.set_show_stats(false);
+        ui.set_show_settings(false);
+        ui.set_show_note_modal(false);
+        ui.set_nav_hidden(false);
+        ui.set_today_date("Tue, 22 Dec".into());
+        ui.set_selected_date_sub("Good evening, Deepak".into());
+        ui.set_selected_done_count(6);
+        ui.set_selected_total(8);
+        ui.set_current_streak(12);
+        ui.set_daily_mood(3);
+        let wd_sample = [
+            ("M", "14", false, false, true, true),
+            ("T", "15", false, false, true, true),
+            ("W", "16", false, false, true, true),
+            ("T", "17", false, false, true, false),
+            ("F", "18", false, false, true, true),
+            ("S", "19", false, false, true, true),
+            ("S", "22", true, true, true, false),
+        ];
+        ui.set_week_days(ModelRc::new(VecModel::from(
+            wd_sample
+                .into_iter()
+                .enumerate()
+                .map(
+                    |(i, (letter, day_num, is_today, is_selected, has_done, all_done))| {
+                        WeekDayItem {
+                            day_offset: i as i32 - 6,
+                            letter: letter.into(),
+                            day_num: day_num.into(),
+                            is_today,
+                            is_selected,
+                            has_done,
+                            all_done,
+                        }
+                    },
+                )
+                .collect::<Vec<_>>(),
+        )));
+        ui.set_week_scroll_index(0);
+        ui.set_habits(ModelRc::new(VecModel::from(vec![
+            HabitItem {
+                id: 1,
+                color_id: 12,
+                title: "Morning walk".into(),
+                group_header: "EVENING".into(),
+                completed: true,
+                category_label: "30 min".into(),
+                time_label: "6:30 AM".into(),
+                target_count: 1,
+                tap_count: 1,
+                streak: 12,
+                ..Default::default()
+            },
+            HabitItem {
+                id: 2,
+                color_id: 10,
+                title: "Read 30 minutes".into(),
+                completed: false,
+                category_label: "Study".into(),
+                time_label: "8:30 PM".into(),
+                target_count: 1,
+                tap_count: 0,
+                streak: 5,
+                ..Default::default()
+            },
+            HabitItem {
+                id: 3,
+                color_id: 1,
+                title: "Drink 3L water".into(),
+                water: true,
+                serving_ml: 250,
+                completed: false,
+                category_label: "Health".into(),
+                time_label: "9:00 PM".into(),
+                target_count: 3000,
+                tap_count: 1750,
+                ..Default::default()
+            },
+            HabitItem {
+                id: 4,
+                color_id: 5,
+                title: "Evening stretch".into(),
+                completed: false,
+                category_label: "Health".into(),
+                time_label: "9:30 PM".into(),
+                target_count: 1,
+                tap_count: 0,
+                is_last: true,
+                ..Default::default()
+            },
+        ])));
+        for dark in [true, false] {
+            ui.set_manual_dark(dark);
+            render(800, 0);
+            time.set(time.get() + 400);
+            render(800, 0);
+            let mut frame = vec![slint::Rgb8Pixel::default(); 390 * 800];
+            ui.window().request_redraw();
+            adapter.draw_if_needed(|r| {
+                r.render(&mut frame, 390);
+            });
+            let mut bytes = b"P6\n390 800\n255\n".to_vec();
+            for pixel in &frame {
+                bytes.extend([pixel.r, pixel.g, pixel.b]);
+            }
+            std::fs::write(
+                PathBuf::from(&dir).join(format!("today-ui-{dark}.ppm")),
+                bytes,
+            )
+            .unwrap();
+        }
+    }
+    if let Some(dir) = std::env::var_os("WEEKLY_PREVIEW_DIR") {
+        ui.set_tool_title("Dec 14 – Dec 20".into());
+        ui.set_tool_hint("This week · Mon–Sun".into());
+        ui.set_review_worked("Hit 5 morning walks and kept reading daily.".into());
+        ui.set_review_difficult("".into());
+        ui.set_review_next("Sleep before 11 PM on weekdays.".into());
+        ui.set_review_can_advance(false);
+        for dark in [true, false] {
+            ui.set_manual_dark(dark);
+            render(800, 0);
+            time.set(time.get() + 400);
+            render(800, 0);
+            let mut frame = vec![slint::Rgb8Pixel::default(); 390 * 800];
+            ui.window().request_redraw();
+            adapter.draw_if_needed(|r| {
+                r.render(&mut frame, 390);
+            });
+            let mut bytes = b"P6\n390 800\n255\n".to_vec();
+            for pixel in &frame {
+                bytes.extend([pixel.r, pixel.g, pixel.b]);
+            }
+            std::fs::write(
+                PathBuf::from(&dir).join(format!("weekly-ui-{dark}.ppm")),
+                bytes,
+            )
+            .unwrap();
+        }
+    }
     ui.set_goal_count("350".into());
     assert_eq!(read_goal_count(&ui), Some(350));
     ui.set_goal_count("0".into());
