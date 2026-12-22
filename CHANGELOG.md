@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.1.2 beta
+
+### Changed
+
+- Redesigned Stats into three tabs (`Overview`, `Calendar`, `Insights`) with quota-aware totals, balanced bucket ranges, and category/mood breakdowns.
+- Replaced the Completion bar chart with an animated area + line chart featuring draw-in reveal, Y-axis guides, color-coded point markers, thinned X-axis labels, and accessible tap targets.
+- Converted Weekly Review into a compact half-page bottom sheet with a fixed week stepper, clean close/discard header, and pinned pill Save button.
+
+### Fixed
+
+- Removed the blank vertical gap between the `LAST 30 DAYS` heading and the mini calendar grid in the habit info sheet.
+- Hardened Rust core reliability: JNI exception/ref handling, removed `WaterPlan` panics, strict ASCII digit time parsing, serialized background saves, tighter ID/target validation, restore rollback, and race guards.
+- Hardened Android integration: null-safe widget/receiver/backup handling, rescheduling on time and timezone changes, cleanup of lingering water alarms, `FLAG_SECURE` on the lock curtain, import dismiss deadlock fix, and safer signing properties parsing in `build-apk.sh`.
+- Fixed UI polish and accessibility issues: dark/light contrast, safe-area insets, keyboard handling, Journal focus persistence and tag submission, Welcome tap-blocking/scroll, confirm countdown race, nested `ScrollView`, and accessibility labels.
+
 ## 1.1 beta
 
 ### Added
