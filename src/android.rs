@@ -88,6 +88,39 @@ pub(super) fn call_void_method(app: Option<&slint::android::AndroidApp>, method:
 pub(super) fn call_void_method(_: Option<&()>, _: &str) {}
 
 #[cfg(target_os = "android")]
+pub(super) fn call_set_app_icon(app: Option<&slint::android::AndroidApp>, index: i32) {
+    let Some(app) = app else { return };
+    let vm_ptr = app.vm_as_ptr() as *mut jni::sys::JavaVM;
+    let act_ptr = app.activity_as_ptr() as jni::sys::jobject;
+    if vm_ptr.is_null() || act_ptr.is_null() {
+        return;
+    }
+    let vm = unsafe { jni::JavaVM::from_raw(vm_ptr) };
+    let _ = vm.attach_current_thread(|env| -> jni::errors::Result<()> {
+        env.with_local_frame(4, |env| -> jni::errors::Result<()> {
+            let activity = std::mem::ManuallyDrop::new(unsafe {
+                jni::objects::JObject::from_raw(env, act_ptr)
+            });
+            if env
+                .call_method(
+                    &*activity,
+                    jni::jni_str!("setAppIcon"),
+                    jni::jni_sig!("(I)V"),
+                    &[jni::objects::JValue::Int(index)],
+                )
+                .is_err()
+            {
+                clear_jni_exception(env);
+            }
+            Ok(())
+        })
+    });
+}
+
+#[cfg(not(target_os = "android"))]
+pub(super) fn call_set_app_icon(_: Option<&()>, _: i32) {}
+
+#[cfg(target_os = "android")]
 pub(super) fn set_android_reminder_flag(
     app: Option<&slint::android::AndroidApp>,
     method: &str,

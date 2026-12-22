@@ -150,6 +150,33 @@ public class MainActivity extends NativeActivity {
                 vibrateTick();
             }).show());
     }
+    private static final String[] ICON_ALIASES = {
+        ".LauncherSunset",
+        ".LauncherEmerald",
+        ".LauncherIndigo",
+        ".LauncherDaylight"
+    };
+    public void setAppIcon(int index) {
+        if (index < 0 || index >= ICON_ALIASES.length) return;
+        final String pkg = getPackageName();
+        final android.content.pm.PackageManager pm = getPackageManager();
+        new Thread(() -> {
+            // Enable the target alias FIRST so the launcher never sees zero enabled aliases.
+            android.content.ComponentName target = new android.content.ComponentName(pkg, pkg + ICON_ALIASES[index]);
+            int enabled = android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_ENABLED;
+            int disabled = android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED;
+            if (pm.getComponentEnabledSetting(target) != enabled) {
+                pm.setComponentEnabledSetting(target, enabled, android.content.pm.PackageManager.DONT_KILL_APP);
+            }
+            for (int i = 0; i < ICON_ALIASES.length; i++) {
+                if (i == index) continue;
+                android.content.ComponentName cn = new android.content.ComponentName(pkg, pkg + ICON_ALIASES[i]);
+                if (pm.getComponentEnabledSetting(cn) != disabled) {
+                    pm.setComponentEnabledSetting(cn, disabled, android.content.pm.PackageManager.DONT_KILL_APP);
+                }
+            }
+        }).start();
+    }
     public void refreshWidget() { HabitWidget.refresh(getApplicationContext()); }
     private static final java.util.concurrent.atomic.AtomicBoolean importing =
             new java.util.concurrent.atomic.AtomicBoolean();

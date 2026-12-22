@@ -59,7 +59,7 @@ export component WeekDayPill inherits Rectangle {
                 width: 5px;
                 height: 5px;
                 border-radius: 2.5px;
-                background: root.item.all-done ? #22c55e
+                background: root.item.all-done ? Theme.accent-green
                     : root.item.has-done ? #f59e0b
                     : transparent;
             }
@@ -641,9 +641,9 @@ export component NavItem inherits Rectangle {
         border-width: 1.5px; border-color: Theme.surface;
     }
     Text {
-        y: 34px; height: 18px; width: parent.width;
+        y: 35px; height: 16px; width: parent.width;
         text: root.label; color: root.ink;
-        font-size: root.width < 61px ? 10px : Theme.large ? 12px : 11px;
+        font-size: root.width < 61px ? 9px : Theme.large ? 10.5px : 9.5px;
         font-weight: root.active ? 700 : 500;
         horizontal-alignment: center; vertical-alignment: center;
         overflow: elide;

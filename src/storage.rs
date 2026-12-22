@@ -185,6 +185,9 @@ fn parse(text: &str, today: i64) -> Option<Snapshot> {
                 o.collapse = flag(collapse)?;
                 o.accent = number(accent, 0, 5)?;
             }
+            ["#ICON", icon] => {
+                extra.options.app_icon = number(icon, 0, 3)?;
+            }
             ["#PIN", d] => {
                 if !extra.options.pins.insert(date(d)?) {
                     return None;
@@ -544,6 +547,9 @@ pub(super) fn save_habits(
         o.collapse as u8,
         o.accent
     ));
+    if o.app_icon != 0 {
+        content.push_str(&format!("#ICON\t{}\n", o.app_icon.clamp(0, 3)));
+    }
     for d in &o.pins {
         content.push_str(&format!("#PIN\t{d}\n"));
     }

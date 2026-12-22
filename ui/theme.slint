@@ -13,6 +13,7 @@ export global Theme {
     in property <bool> amoled;
     in property <bool> compact;
     in property <int> accent-index;
+    in property <int> app-icon;
     // Core Palette
     out property <color> bg: root.dark-mode ? (root.amoled ? #000000 : #0e0e11) : #f8f7f5;
     out property <color> surface: root.dark-mode ? #151519 : #ffffff;
@@ -34,10 +35,10 @@ export global Theme {
     out property <color> selected-fg: root.dark-mode ? #fafafa : #fafafa;
     out property <color> shadow-color: root.dark-mode ? #00000060 : #00000022;
 
-    // Semantic Status Colors
+    // Semantic Status Colors (default accent 0 = Sunset Orange matching app icon)
     out property <color> accent-green: root.accent-index == 1 ? #38bdf8
         : root.accent-index == 2 ? #a78bfa : root.accent-index == 3 ? #fb7185
-        : root.accent-index == 4 ? #f59e0b : root.accent-index == 5 ? #2dd4bf : #22c55e;
+        : root.accent-index == 4 ? #f59e0b : root.accent-index == 5 ? #22c55e : #f97316;
     out property <color> accent-amber: #f59e0b;
     out property <color> accent-red: #ef4444;
 

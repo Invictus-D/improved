@@ -820,7 +820,7 @@ export component MainWindow inherits Window {
                         Text { text: "Accent color"; height: 32px; vertical-alignment: center; color: Theme.text-muted; font-size: 12px; font-weight: 700; }
                         HorizontalLayout {
                             height: 44px;
-                            for swatch[i] in [{c:#22c55e,n:"Green"},{c:#38bdf8,n:"Blue"},{c:#a78bfa,n:"Violet"},{c:#fb7185,n:"Pink"},{c:#f59e0b,n:"Amber"},{c:#2dd4bf,n:"Teal"}] : Rectangle {
+                            for swatch[i] in [{c:#f97316,n:"Sunset"},{c:#38bdf8,n:"Blue"},{c:#a78bfa,n:"Violet"},{c:#fb7185,n:"Coral"},{c:#f59e0b,n:"Amber"},{c:#22c55e,n:"Green"}] : Rectangle {
                                 Rectangle {
                                     width: 32px; height: 32px; border-radius: 16px; background: swatch.c;
                                     if Theme.accent-index == i : Path { width: 16px; height: 12px; x: 8px; y: 10px; viewbox-width: 16; viewbox-height: 12; commands: "M 1 6 L 6 11 L 15 1"; stroke: #111116; stroke-width: 2.5px; fill: transparent; }
@@ -837,6 +837,54 @@ export component MainWindow inherits Window {
                         SettingsToggleRow { title: "Larger text"; checked: Theme.large; dark-mode: root.dark-mode; toggled => { root.change-option("large"); } }
                         SettingsToggleRow { title: "Compact timeline"; checked: Theme.compact; dark-mode: root.dark-mode; toggled => { root.change-option("compact"); } }
                         SettingsToggleRow { title: "Reduce motion"; checked: Theme.reduced; dark-mode: root.dark-mode; toggled => { root.change-option("reduced"); } }
+                    }
+                    if root.settings-page == 2 : Group {
+                        heading: "App icon";
+                        Text { text: "Automatically matches the app accent color"; color: Theme.text-muted; font-size: 10px; font-weight: 500; }
+                        HorizontalLayout {
+                            height: 92px;
+                            spacing: 10px;
+                            padding-top: 6px;
+                            for opt[i] in [
+                                { name: "Sunset", img: @image-url("./icons/sunset.png"), col: #f97316 },
+                                { name: "Emerald", img: @image-url("./icons/emerald.png"), col: #22c55e },
+                                { name: "Indigo", img: @image-url("./icons/indigo.png"), col: #a78bfa },
+                                { name: "Daylight", img: @image-url("./icons/daylight.png"), col: #38bdf8 },
+                            ] : Rectangle {
+                                horizontal-stretch: 1;
+                                border-radius: 16px;
+                                background: Theme.app-icon == i ? opt.col.with-alpha(Theme.dark-mode ? 0.16 : 0.12) : Theme.surface-muted;
+                                border-width: Theme.app-icon == i ? 2px : 1px;
+                                border-color: Theme.app-icon == i ? opt.col : Theme.border;
+                                VerticalLayout {
+                                    padding-top: 8px; padding-bottom: 6px;
+                                    spacing: 5px;
+                                    alignment: center;
+                                    HorizontalLayout {
+                                        alignment: center;
+                                        Image {
+                                            width: 48px; height: 48px;
+                                            source: opt.img;
+                                            image-fit: contain;
+                                        }
+                                    }
+                                    Text {
+                                        text: opt.name;
+                                        color: Theme.app-icon == i ? (Theme.dark-mode ? opt.col.brighter(18%) : opt.col.darker(45%)) : Theme.text-secondary;
+                                        font-size: 10px;
+                                        font-weight: Theme.app-icon == i ? 700 : 600;
+                                        horizontal-alignment: center;
+                                    }
+                                }
+                                TouchArea {
+                                    accessible-role: button;
+                                    accessible-label: opt.name + " app icon";
+                                    accessible-checked: Theme.app-icon == i;
+                                    accessible-action-default => { root.change-option("icon" + i); }
+                                    clicked => { root.change-option("icon" + i); }
+                                }
+                            }
+                        }
                     }
                     if root.settings-page == 3 : Group {
                         SettingsToggleRow { title: "Habit reminders"; checked: root.reminders-enabled; dark-mode: root.dark-mode; toggled => { root.toggle-reminders(); } }
@@ -983,7 +1031,7 @@ export component MainWindow inherits Window {
                             stroke-width: 2px;
                             stroke-line-cap: round;
                             stroke-line-join: round;
-                            fill: #22c55e22;
+                            fill: Theme.accent-green.with-alpha(0.14);
                         }
                     }
                 }
@@ -1081,14 +1129,14 @@ export component MainWindow inherits Window {
             property <length> slot: (self.width - 12px) / 4;
             TouchArea { }
 
-            // Smooth sliding active capsule indicator
+            // Smooth sliding active pill behind the icon only
             Rectangle {
-                x: 6px + nav-pill.slot * dock.selected;
-                y: 6px;
-                width: nav-pill.slot;
-                height: 52px;
-                border-radius: 26px;
-                background: Theme.accent-green.with-alpha(Theme.dark-mode ? 0.18 : 0.15);
+                width: Math.min(48px, nav-pill.slot - 12px);
+                height: 30px;
+                border-radius: 15px;
+                x: 6px + nav-pill.slot * (dock.selected + 0.5) - self.width / 2;
+                y: 8px;
+                background: Theme.accent-green.with-alpha(Theme.dark-mode ? 0.22 : 0.16);
                 animate x { duration: Theme.reduced ? 0ms : 240ms; easing: cubic-bezier(0.22,1,0.36,1); }
             }
 
@@ -1160,9 +1208,9 @@ export component MainWindow inherits Window {
         width: parent.width - 48px;
         height: 46px;
         border-radius: 23px;
-        background: root.dark-mode ? #12261a : #ecfdf5;
+        background: root.dark-mode ? Theme.accent-green.with-alpha(0.14) : Theme.accent-green.with-alpha(0.10);
         border-width: 1px;
-        border-color: #22c55e88;
+        border-color: Theme.accent-green.with-alpha(0.55);
         drop-shadow-blur: 14px;
         drop-shadow-offset-y: 4px;
         drop-shadow-color: Theme.shadow-color;
@@ -1182,7 +1230,7 @@ export component MainWindow inherits Window {
             }
             Text {
                 text: root.milestone-label;
-                color: root.dark-mode ? #bbf7d0 : #166534;
+                color: root.dark-mode ? Theme.accent-green.brighter(35%) : Theme.accent-green.darker(45%);
                 font-size: Theme.large ? 13px + 2px : 13px;
                 font-weight: 700;
                 vertical-alignment: center;
@@ -3010,53 +3058,103 @@ export component MainWindow inherits Window {
                         back-scope.focus();
                     }
 
+                    // Glowing Mood Halo orb + live headline (hidden when keyboard shrinks the sheet)
+                    if note-sheet.height >= 470px : mood-halo := VerticalLayout {
+                        spacing: 4px;
+                        alignment: center;
+                        padding-top: 0px;
+                        padding-bottom: 2px;
+
+                        property <color> halo-col: root.edit-mood > 0 ? Theme.mood-color(root.edit-mood) : Theme.accent-green;
+                        property <string> halo-face: root.edit-mood == 1 ? "M 12 2 A 10 10 0 1 1 11.99 2 Z M 9 9.5 H 9.01 M 15 9.5 H 15.01 M 9 16 Q 12 13 15 16"
+                            : root.edit-mood == 2 ? "M 12 2 A 10 10 0 1 1 11.99 2 Z M 9 9.5 H 9.01 M 15 9.5 H 15.01 M 9 15 H 15"
+                            : root.edit-mood == 3 ? "M 12 2 A 10 10 0 1 1 11.99 2 Z M 9 9.5 H 9.01 M 15 9.5 H 15.01 M 8.5 14 Q 12 17 15.5 14"
+                            : root.edit-mood == 4 ? "M 12 2 A 10 10 0 1 1 11.99 2 Z M 9 9.5 H 9.01 M 15 9.5 H 15.01 M 8 13.5 Q 12 18.5 16 13.5 Z"
+                            : "M 12 2 A 10 10 0 1 1 11.99 2 Z M 9 9.5 H 9.01 M 15 9.5 H 15.01 M 9 15 Q 12 15.6 15 15";
+
+                        HorizontalLayout {
+                            alignment: center;
+                            Rectangle {
+                                width: 60px;
+                                height: 60px;
+                                border-radius: 30px;
+                                background: mood-halo.halo-col.with-alpha(root.dark-mode ? 0.16 : 0.13);
+                                border-width: 1.8px;
+                                border-color: mood-halo.halo-col.with-alpha(0.65);
+                                drop-shadow-blur: 14px;
+                                drop-shadow-color: mood-halo.halo-col.with-alpha(root.dark-mode ? 0.35 : 0.22);
+                                animate background { duration: Theme.reduced ? 0ms : 220ms; }
+                                animate border-color { duration: Theme.reduced ? 0ms : 220ms; }
+
+                                Path {
+                                    width: 28px;
+                                    height: 28px;
+                                    x: (parent.width - self.width) / 2;
+                                    y: (parent.height - self.height) / 2;
+                                    viewbox-x: 0;
+                                    viewbox-y: 0;
+                                    viewbox-width: 24;
+                                    viewbox-height: 24;
+                                    commands: mood-halo.halo-face;
+                                    stroke: root.edit-mood > 0 ? Theme.mood-text-color(root.edit-mood) : Theme.text-secondary;
+                                    stroke-width: 1.9px;
+                                    stroke-line-cap: round;
+                                    stroke-line-join: round;
+                                    fill: transparent;
+                                }
+                            }
+                        }
+
+                        Text {
+                            text: root.edit-mood == 1 ? "Feeling Low today"
+                                : root.edit-mood == 2 ? "Feeling Okay today"
+                                : root.edit-mood == 3 ? "Feeling Good today"
+                                : root.edit-mood == 4 ? "Feeling Great today"
+                                : "How are you feeling?";
+                            color: Theme.text-primary;
+                            font-size: 13.5px;
+                            font-weight: 700;
+                            horizontal-alignment: center;
+                        }
+                    }
+
                     // Keep the text area and Save available with tall keyboards.
                     if note-sheet.height >= 265px : HorizontalLayout {
                         width: parent.width;
                         spacing: 8px;
                         for m in [
-                            { id: 1, label: "Low", face: "M 12 2 A 10 10 0 1 1 11.99 2 Z M 9 9.5 H 9.01 M 15 9.5 H 15.01 M 9 16 Q 12 13 15 16" },
-                            { id: 2, label: "Okay", face: "M 12 2 A 10 10 0 1 1 11.99 2 Z M 9 9.5 H 9.01 M 15 9.5 H 15.01 M 9 15 H 15" },
-                            { id: 3, label: "Good", face: "M 12 2 A 10 10 0 1 1 11.99 2 Z M 9 9.5 H 9.01 M 15 9.5 H 15.01 M 8.5 14 Q 12 17 15.5 14" },
-                            { id: 4, label: "Great", face: "M 12 2 A 10 10 0 1 1 11.99 2 Z M 9 9.5 H 9.01 M 15 9.5 H 15.01 M 8 13.5 Q 12 18.5 16 13.5 Z" },
+                            { id: 1, label: "Low" },
+                            { id: 2, label: "Okay" },
+                            { id: 3, label: "Good" },
+                            { id: 4, label: "Great" },
                         ] : Rectangle {
                             width: (parent.width - 24px) / 4;
-                            height: 58px;
-                            border-radius: 16px;
+                            height: 38px;
+                            border-radius: 19px;
                             background: root.edit-mood == m.id
                                 ? Theme.mood-color(m.id).with-alpha(root.dark-mode ? 0.22 : 0.16)
                                 : (mood-tile-touch.pressed ? Theme.border : Theme.surface-muted);
-                            border-width: root.edit-mood == m.id ? 1.6px : 1px;
+                            border-width: root.edit-mood == m.id ? 1.8px : 1px;
                             border-color: root.edit-mood == m.id ? Theme.mood-color(m.id) : Theme.border;
                             animate background { duration: Theme.reduced ? 0ms : 180ms; easing: cubic-bezier(0.22, 1, 0.36, 1); }
                             animate border-color { duration: Theme.reduced ? 0ms : 180ms; easing: cubic-bezier(0.22, 1, 0.36, 1); }
 
-                            VerticalLayout {
+                            HorizontalLayout {
                                 alignment: center;
-                                spacing: 4px;
-                                Path {
-                                    width: root.edit-mood == m.id ? 22px : 19px;
-                                    height: root.edit-mood == m.id ? 22px : 19px;
-                                    x: (parent.width - self.width) / 2;
-                                    viewbox-x: 0;
-                                    viewbox-y: 0;
-                                    viewbox-width: 24;
-                                    viewbox-height: 24;
-                                    commands: m.face;
-                                    stroke: root.edit-mood == m.id ? Theme.mood-text-color(m.id) : Theme.text-secondary;
-                                    stroke-width: 2px;
-                                    stroke-line-cap: round;
-                                    stroke-line-join: round;
-                                    fill: transparent;
-                                    animate width { duration: Theme.reduced ? 0ms : 180ms; }
-                                    animate height { duration: Theme.reduced ? 0ms : 180ms; }
+                                spacing: 5px;
+                                Rectangle {
+                                    width: 8px;
+                                    height: 8px;
+                                    border-radius: 4px;
+                                    y: (parent.height - self.height) / 2;
+                                    background: Theme.mood-color(m.id);
                                 }
                                 Text {
                                     text: m.label;
                                     color: root.edit-mood == m.id ? Theme.mood-text-color(m.id) : Theme.text-secondary;
                                     font-size: 11px;
                                     font-weight: root.edit-mood == m.id ? 700 : 600;
-                                    horizontal-alignment: center;
+                                    vertical-alignment: center;
                                 }
                             }
 
@@ -3559,11 +3657,11 @@ export component MainWindow inherits Window {
                         width: 82px;
                         height: 82px;
                         border-radius: 28px;
-                        background: #22c55e1e;
+                        background: Theme.accent-green.with-alpha(0.12);
                         border-width: 1px;
-                        border-color: #22c55e55;
+                        border-color: Theme.accent-green.with-alpha(0.35);
                         drop-shadow-blur: 24px;
-                        drop-shadow-color: #22c55e28;
+                        drop-shadow-color: Theme.accent-green.with-alpha(0.18);
 
                         Path {
                             x: 22px;
@@ -3579,7 +3677,7 @@ export component MainWindow inherits Window {
                             stroke-width: 2px;
                             stroke-line-cap: round;
                             stroke-line-join: round;
-                            fill: #22c55e30;
+                            fill: Theme.accent-green.with-alpha(0.20);
                         }
                     }
                 }
@@ -3619,7 +3717,7 @@ export component MainWindow inherits Window {
                             padding-left: 16px;
                             padding-right: 16px;
                             spacing: 12px;
-                            Rectangle { width: 8px; height: 8px; border-radius: 4px; y: 20px; background: #22c55e; }
+                            Rectangle { width: 8px; height: 8px; border-radius: 4px; y: 20px; background: Theme.accent-green; }
                             Text { text: "Daily timeline, streaks & freeze protection"; color: Theme.text-primary; font-size: Theme.large ? 13px + 2px : 13px; font-weight: 600; vertical-alignment: center; overflow: elide; }
                         }
                     }

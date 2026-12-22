@@ -195,6 +195,32 @@ fn reflection_keyboard_water_and_navigation() {
         tap(36., 63.);
         assert_eq!(ui.get_settings_page(), 0);
     }
+    if let Some(dir) = std::env::var_os("SETTINGS_PREVIEW_DIR") {
+        ui.set_show_settings(true);
+        ui.set_settings_page(2);
+        ui.set_nav_hidden(false);
+        for dark in [true, false] {
+            ui.set_manual_dark(dark);
+            render(800, 0);
+            time.set(time.get() + 400);
+            render(800, 0);
+            let mut frame = vec![slint::Rgb8Pixel::default(); 390 * 800];
+            ui.window().request_redraw();
+            adapter.draw_if_needed(|r| {
+                r.render(&mut frame, 390);
+            });
+            let mut bytes = b"P6\n390 800\n255\n".to_vec();
+            for pixel in &frame {
+                bytes.extend([pixel.r, pixel.g, pixel.b]);
+            }
+            std::fs::write(
+                PathBuf::from(&dir).join(format!("settings-icons-{dark}.ppm")),
+                bytes,
+            )
+            .unwrap();
+        }
+        ui.set_settings_page(0);
+    }
     ui.set_show_settings(false);
     ui.set_show_stats(true);
     ui.set_period_rate(75);
@@ -232,6 +258,63 @@ fn reflection_keyboard_water_and_navigation() {
     ])));
     ui.set_mood_counts(ModelRc::new(VecModel::from(vec![1, 1, 2, 3])));
     ui.set_mood_total(7);
+    if let Some(dir) = std::env::var_os("MOOD_PREVIEW_DIR") {
+        let sample = [
+            ("Mon", 3, "Good", "2026-12-14", ""),
+            ("Tue", 4, "Great", "2026-12-15", "Solid morning routine"),
+            ("Wed", 2, "Okay", "2026-12-16", "Busy day"),
+            ("Thu", 1, "Low", "2026-12-17", "Tired"),
+            (
+                "Fri",
+                3,
+                "Good",
+                "2026-12-18",
+                "Evening walk felt refreshing",
+            ),
+            ("Sat", 4, "Great", "2026-12-19", ""),
+            ("Sun", 4, "Great", "2026-12-20", ""),
+        ];
+        ui.set_avg_mood_label("Avg · Good".into());
+        ui.set_mood_bars(ModelRc::new(VecModel::from(
+            sample
+                .into_iter()
+                .enumerate()
+                .map(
+                    |(i, (label, mood, mood_label, date_str, note))| MoodBarItem {
+                        label: label.into(),
+                        date_str: date_str.into(),
+                        mood,
+                        percent: mood * 25,
+                        mood_label: mood_label.into(),
+                        note: note.into(),
+                        is_today: i == 6,
+                    },
+                )
+                .collect::<Vec<_>>(),
+        )));
+        ui.set_selected_mood_label("2026-12-18  ·  Good  ·  Evening walk felt refreshing".into());
+        tap(315., 114.);
+        for dark in [true, false] {
+            ui.set_manual_dark(dark);
+            render(800, 0);
+            time.set(time.get() + 400);
+            render(800, 0);
+            let mut frame = vec![slint::Rgb8Pixel::default(); 390 * 800];
+            ui.window().request_redraw();
+            adapter.draw_if_needed(|r| {
+                r.render(&mut frame, 390);
+            });
+            let mut bytes = b"P6\n390 800\n255\n".to_vec();
+            for pixel in &frame {
+                bytes.extend([pixel.r, pixel.g, pixel.b]);
+            }
+            std::fs::write(
+                PathBuf::from(&dir).join(format!("mood-ui-{dark}.ppm")),
+                bytes,
+            )
+            .unwrap();
+        }
+    }
     ui.set_calendar_is_current_month(false);
     ui.set_heatmap(ModelRc::new(VecModel::from(vec![
         HeatmapCell::default();
@@ -295,7 +378,7 @@ fn reflection_keyboard_water_and_navigation() {
         let surface = frame[750 * 390 + 32];
         assert_eq!(surface.r < 128, dark);
         let add = frame[735 * 390 + 345];
-        assert!(add.g > add.r && add.g > add.b);
+        assert!(add.r > add.g && add.g > add.b);
     }
     tap(345., 750.);
     assert!(ui.get_show_add());

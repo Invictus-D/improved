@@ -41,6 +41,7 @@ struct Options {
     manual: bool,
     collapse: bool,
     accent: i32,
+    app_icon: i32,
     pins: BTreeSet<i64>,
     drafts: BTreeMap<i64, (i32, String)>,
     weekly_reviews: BTreeMap<i64, [String; 3]>,
