@@ -1,7 +1,5 @@
-import { Segments, Group } from "./preferences.slint";
-import { Field } from "./controls.slint";
-import { ChoiceChip, HeatTile } from "./components.slint";
 import { ScrollView } from "std-widgets.slint";
+import { ChoiceChip, HeatTile } from "./components.slint";
 import {
     Theme,
     HeatmapCell,
@@ -13,9 +11,9 @@ import {
     TrendMetric,
 } from "./theme.slint";
 
-component StatCard inherits Rectangle {
+component BentoCard inherits Rectangle {
     background: Theme.surface;
-    border-radius: 20px;
+    border-radius: 22px;
     border-width: 1px;
     border-color: Theme.border;
 }
@@ -66,17 +64,11 @@ export component StatsView inherits ScrollView {
     callback weekly-review();
 
     property <int> section: 0;
-    property <bool> custom: false;
-    property <string> custom-from: "";
-    property <string> custom-to: "";
-    property <bool> weakest-first: false;
     property <int> selected-bar-idx: -1;
     property <int> selected-mood-idx: -1;
     property <length> last-stats-y: 0px;
     property <float> line-reveal: 1;
     property <bool> line-reveal-pending: false;
-    property <int> prev-bar-count: 0;
-    property <int> prev-graph-days: -999;
 
     animate line-reveal { duration: Theme.reduced ? 0ms : 520ms; easing: cubic-bezier(0.22, 1, 0.36, 1); }
 
@@ -99,26 +91,6 @@ export component StatsView inherits ScrollView {
         }
     }
 
-    init => {
-        root.prev-bar-count = root.weekly-bars.length;
-        root.prev-graph-days = root.graph-days;
-        root.replay-line-anim();
-    }
-
-    changed graph-days => {
-        if root.graph-days != root.prev-graph-days {
-            root.prev-graph-days = root.graph-days;
-            root.replay-line-anim();
-        }
-    }
-
-    changed weekly-bars => {
-        if root.weekly-bars.length != root.prev-bar-count {
-            root.prev-bar-count = root.weekly-bars.length;
-        }
-        root.replay-line-anim();
-    }
-
     changed section => {
         root.content-y = 0px;
         root.last-stats-y = 0px;
@@ -133,180 +105,192 @@ export component StatsView inherits ScrollView {
     vertical-scrollbar-policy: always-off;
     horizontal-scrollbar-policy: always-off;
 
-    scrolled => {
-        if self.content-y > -12px {
-            root.nav-hidden = false;
-        } else if self.content-y < root.last-stats-y - 8px {
-            root.nav-hidden = true;
-        } else if self.content-y > root.last-stats-y + 8px {
-            root.nav-hidden = false;
-        }
-        root.last-stats-y = self.content-y;
-    }
-
     VerticalLayout {
         width: parent.visible-width;
-        spacing: 12px;
-        padding-bottom: 120px;
         alignment: start;
+        spacing: 11px;
+        padding-top: 0px;
+        padding-bottom: 116px;
 
-        // 3 cohesive sections: Overview, Calendar, Insights (Mood merged into Insights)
-        Segments {
-            options: ["Overview", "Calendar", "Insights"];
-            selected: root.section;
-            pick(i) => { root.section = i; }
-        }
+        // Single-line capsule segmented tabs (Overview | Month | Trends)
+        Rectangle {
+            height: 38px;
+            border-radius: 19px;
+            background: Theme.surface-muted;
+            border-width: 1px;
+            border-color: Theme.border;
 
-        // Range selector shared by Overview & Insights (mood + completion use the same period)
-        if root.section == 0 || root.section == 2 : StatCard {
-            height: range-stack.preferred-height;
-            range-stack := VerticalLayout {
-                padding: 10px;
-                spacing: 8px;
+            property <length> tab-w: (self.width - 6px) / 3;
 
-                Segments {
-                    options: ["7D", "14D", "30D", "All", "Dates"];
-                    selected: root.custom || root.graph-days < 0 ? 4
-                        : root.graph-days == 7 ? 0
-                        : root.graph-days == 14 ? 1
-                        : root.graph-days == 30 ? 2
-                        : 3;
-                    pick(i) => {
-                        if i == 4 {
-                            root.custom = !root.custom;
-                            if !root.custom && root.graph-days >= 0 {
-                                root.range-message = "";
-                            }
-                        } else {
-                            root.custom = false;
-                            root.selected-bar-idx = -1;
-                            root.selected-mood-idx = -1;
-                            root.set-graph-days([7, 14, 30, 0][i]);
-                        }
-                    }
-                }
+            Rectangle {
+                x: 3px + parent.tab-w * root.section;
+                y: 3px;
+                width: parent.tab-w;
+                height: 32px;
+                border-radius: 16px;
+                background: Theme.surface;
+                border-width: 1px;
+                border-color: Theme.border;
+                animate x { duration: Theme.reduced ? 0ms : 220ms; easing: cubic-bezier(0.22, 1, 0.36, 1); }
+            }
 
-                if root.custom : VerticalLayout {
-                    spacing: 6px;
+            HorizontalLayout {
+                padding: 3px;
+                for lbl[idx] in ["Overview", "Month", "Trends"] : Rectangle {
+                    horizontal-stretch: 1;
+                    background: transparent;
                     Text {
-                        text: "From (YYYY-MM-DD)";
-                        color: Theme.text-muted;
-                        font-size: 11px;
-                        font-weight: 600;
+                        text: lbl;
+                        color: root.section == idx ? Theme.text-primary : Theme.text-muted;
+                        font-size: 12px;
+                        font-weight: root.section == idx ? 700 : 600;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
                     }
-                    Field {
-                        hint: "YYYY-MM-DD";
-                        value <=> root.custom-from;
-                    }
-                    Text {
-                        text: "To (YYYY-MM-DD)";
-                        color: Theme.text-muted;
-                        font-size: 11px;
-                        font-weight: 600;
-                    }
-                    Field {
-                        hint: "YYYY-MM-DD";
-                        value <=> root.custom-to;
-                    }
-                    HorizontalLayout {
-                        spacing: 6px;
-                        ChoiceChip {
-                            label: "Apply";
-                            active: true;
-                            dark-mode: root.dark-mode;
-                            clicked => {
-                                root.selected-bar-idx = -1;
-                                root.selected-mood-idx = -1;
-                                root.use-range(root.custom-from, root.custom-to);
-                            }
-                        }
-                        if root.graph-days < 0 : ChoiceChip {
-                            label: "Clear";
-                            dark-mode: root.dark-mode;
-                            clicked => {
-                                root.custom = false;
-                                root.custom-from = "";
-                                root.custom-to = "";
-                                root.selected-bar-idx = -1;
-                                root.selected-mood-idx = -1;
-                                root.set-graph-days(7);
-                            }
-                        }
-                    }
-                }
-
-                if root.range-message != "" : HorizontalLayout {
-                    padding-left: 4px;
-                    padding-right: 4px;
-                    Text {
-                        text: root.range-message;
-                        wrap: word-wrap;
-                        color: root.graph-days >= 0
-                            ? (root.dark-mode ? #fca5a5 : #b91c1c)
-                            : Theme.text-secondary;
-                        font-size: 11px;
-                        font-weight: 600;
+                    TouchArea {
+                        accessible-role: button;
+                        accessible-checked: root.section == idx;
+                        accessible-label: lbl + " tab";
+                        clicked => { root.section = idx; }
                     }
                 }
             }
         }
 
-        // ==================== OVERVIEW TAB ====================
-        if root.section == 0 : StatCard {
-            height: hero-stack.preferred-height;
-            hero-stack := VerticalLayout {
-                padding: 16px;
-                spacing: 14px;
+        // Compact Date Range Chips + Share icon on Overview
+        if root.section == 0 : HorizontalLayout {
+            height: 28px;
+            spacing: 8px;
+            alignment: space-between;
 
-                HorizontalLayout {
+            HorizontalLayout {
+                spacing: 8px;
+                for opt in [
+                    { label: "7D", days: 7 },
+                    { label: "14D", days: 14 },
+                    { label: "30D", days: 30 },
+                    { label: "All", days: 0 },
+                ] : Rectangle {
+                    height: 28px;
+                    width: rc-txt.preferred-width + 22px;
+                    border-radius: 14px;
+                    background: root.graph-days == opt.days
+                        ? Theme.accent-green.with-alpha(root.dark-mode ? 0.20 : 0.14)
+                        : Theme.surface;
+                    border-width: 1px;
+                    border-color: root.graph-days == opt.days ? Theme.accent-green : Theme.border;
+                    rc-txt := Text {
+                        text: opt.label;
+                        color: root.graph-days == opt.days
+                            ? (root.dark-mode ? Theme.accent-green.brighter(20%) : Theme.accent-green.darker(40%))
+                            : Theme.text-muted;
+                        font-size: 11px;
+                        font-weight: root.graph-days == opt.days ? 700 : 600;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                    TouchArea {
+                        accessible-role: button;
+                        accessible-checked: root.graph-days == opt.days;
+                        accessible-label: opt.label + " range";
+                        clicked => { root.set-graph-days(opt.days); }
+                    }
+                }
+            }
+
+            Rectangle {
+                width: 28px; height: 28px; border-radius: 14px;
+                background: Theme.surface;
+                border-width: 1px; border-color: Theme.border;
+                Path {
+                    width: 14px; height: 14px; x: 7px; y: 7px;
+                    viewbox-width: 24; viewbox-height: 24;
+                    commands: "M 12 3 V 15 M 7 8 L 12 3 L 17 8 M 5 19 H 19";
+                    stroke: Theme.text-secondary;
+                    stroke-width: 2px;
+                    stroke-line-cap: round;
+                    stroke-line-join: round;
+                    fill: transparent;
+                }
+                TouchArea {
+                    accessible-role: button;
+                    accessible-label: "Share habit report";
+                    clicked => { root.share-stats(); }
+                }
+            }
+        }
+
+        // ==================== TAB 0: OVERVIEW (Bento Analytics Studio) ====================
+        if root.section == 0 : HorizontalLayout {
+            height: 148px;
+            spacing: 10px;
+
+            // Left Hero Card: Big Sunset Completion Ring + delta pill
+            BentoCard {
+                horizontal-stretch: 1;
+                VerticalLayout {
+                    padding: 14px;
                     spacing: 10px;
-                    VerticalLayout {
-                        horizontal-stretch: 1;
-                        spacing: 2px;
-                        Text {
-                            text: root.graph-days < 0 ? "Custom completion"
-                                : root.graph-days == 0 ? "All-time completion"
-                                : root.graph-days + "-day completion";
-                            color: Theme.text-muted;
-                            font-size: Theme.large ? 13px : 11px;
-                            font-weight: 600;
-                            overflow: elide;
-                        }
-                        HorizontalLayout {
-                            spacing: 8px;
-                            alignment: start;
-                            Text {
-                                text: root.period-rate + "%";
-                                color: Theme.text-primary;
-                                font-size: Theme.large ? 34px : 30px;
-                                font-weight: 800;
-                                vertical-alignment: center;
+                    alignment: center;
+
+                    HorizontalLayout {
+                        alignment: center;
+                        ring := Rectangle {
+                            width: 84px; height: 84px;
+                            property <int> pct: Math.min(100, Math.max(0, root.period-rate));
+                            property <float> ang: self.pct * 3.6;
+                            property <float> ex: 42 + 34 * Math.sin(self.ang * 1deg);
+                            property <float> ey: 42 - 34 * Math.cos(self.ang * 1deg);
+                            property <int> lg: self.pct > 50 ? 1 : 0;
+
+                            Path {
+                                width: 84px; height: 84px; viewbox-width: 84; viewbox-height: 84;
+                                commands: "M 42 8 A 34 34 0 1 1 41.99 8 Z";
+                                stroke: Theme.border;
+                                stroke-width: 8px;
+                                fill: transparent;
                             }
-                            if root.period-summary-label != "" : Text {
-                                text: root.period-summary-label;
-                                color: Theme.text-muted;
-                                font-size: Theme.large ? 13px : 12px;
-                                font-weight: 600;
+                            if ring.pct > 0 && ring.pct < 100 : Path {
+                                width: 84px; height: 84px; viewbox-width: 84; viewbox-height: 84;
+                                commands: "M 42 8 A 34 34 0 " + ring.lg + " 1 " + ring.ex + " " + ring.ey;
+                                stroke: Theme.accent-green;
+                                stroke-width: 8px;
+                                stroke-line-cap: round;
+                                fill: transparent;
+                            }
+                            if ring.pct >= 100 : Path {
+                                width: 84px; height: 84px; viewbox-width: 84; viewbox-height: 84;
+                                commands: "M 42 8 A 34 34 0 1 1 41.99 8 Z";
+                                stroke: Theme.accent-green;
+                                stroke-width: 8px;
+                                fill: transparent;
+                            }
+                            Text {
+                                text: ring.pct + "%";
+                                color: Theme.text-primary;
+                                font-size: 18px;
+                                font-weight: 800;
+                                horizontal-alignment: center;
                                 vertical-alignment: center;
-                                overflow: elide;
                             }
                         }
                     }
-                    if root.period-delta-label != "" : VerticalLayout {
-                        alignment: start;
+
+                    if root.period-delta-label != "" : HorizontalLayout {
+                        alignment: center;
                         Rectangle {
-                            height: Math.max(28px, delta-lbl.preferred-height + 10px);
-                            width: delta-lbl.preferred-width + 18px;
-                            border-radius: 14px;
+                            height: 22px;
+                            width: d-txt.preferred-width + 18px;
+                            border-radius: 11px;
                             background: root.period-delta-dir > 0 ? #22c55e24
                                 : root.period-delta-dir < 0 ? #ef444424
                                 : Theme.surface-muted;
-                            delta-lbl := Text {
+                            d-txt := Text {
                                 text: root.period-delta-label;
-                                color: root.period-delta-dir > 0 ? (root.dark-mode ? #86efac : #166534)
-                                    : root.period-delta-dir < 0 ? (root.dark-mode ? #fca5a5 : #991b1b)
+                                color: root.period-delta-dir > 0 ? (root.dark-mode ? #4ade80 : #15803d)
+                                    : root.period-delta-dir < 0 ? (root.dark-mode ? #f87171 : #b91c1c)
                                     : Theme.text-muted;
-                                font-size: 10px;
+                                font-size: 9.5px;
                                 font-weight: 700;
                                 horizontal-alignment: center;
                                 vertical-alignment: center;
@@ -314,1125 +298,473 @@ export component StatsView inherits ScrollView {
                         }
                     }
                 }
-
-                Rectangle { height: 1px; background: Theme.border; }
-
-                HorizontalLayout {
-                    spacing: 4px;
-                    for metric in [
-                        { name: "80% streak", value: root.current-streak + "d" },
-                        { name: "Habit best", value: root.best-streak + "d" },
-                        { name: "Check-ins", value: root.total-checkins + "" },
-                    ] : VerticalLayout {
-                        horizontal-stretch: 1;
-                        spacing: 2px;
-                        Text {
-                            text: metric.value;
-                            color: Theme.text-primary;
-                            font-size: Theme.large ? 21px : 19px;
-                            font-weight: 700;
-                            horizontal-alignment: center;
-                        }
-                        Text {
-                            text: metric.name;
-                            color: Theme.text-muted;
-                            font-size: Theme.large ? 12px : 11px;
-                            horizontal-alignment: center;
-                            overflow: elide;
-                        }
-                    }
-                }
             }
-        }
 
-        // Empty state when no habits exist (avoids showing blank bars)
-        if root.section == 0 && root.habit-stats.length == 0 && root.total-checkins == 0 : StatCard {
-            height: empty-stack.preferred-height;
-            empty-stack := VerticalLayout {
-                padding: 24px;
-                spacing: 6px;
-                alignment: center;
-                Text {
-                    text: "No habit stats yet";
-                    color: Theme.text-primary;
-                    font-size: Theme.large ? 17px : 15px;
-                    font-weight: 700;
-                    horizontal-alignment: center;
-                }
-                Text {
-                    text: "Add or complete a habit to see your completion bars, category breakdown, and streaks.";
-                    color: Theme.text-muted;
-                    font-size: Theme.large ? 13px : 12px;
-                    horizontal-alignment: center;
-                    wrap: word-wrap;
-                }
-            }
-        }
-
-        // Completion Animated Line Chart (replaces bar chart; supports 7D/14D/30D/All/Custom)
-        if root.section == 0 && root.weekly-bars.length > 0 && (root.habit-stats.length > 0 || root.total-checkins > 0) : StatCard {
-            height: comp-stack.preferred-height;
-            comp-stack := VerticalLayout {
-                padding: 16px;
+            // Right Stacked Bento KPIs
+            VerticalLayout {
+                horizontal-stretch: 1;
                 spacing: 10px;
 
-                HorizontalLayout {
-                    spacing: 8px;
+                BentoCard {
+                    vertical-stretch: 1;
                     VerticalLayout {
-                        horizontal-stretch: 1;
+                        padding-left: 16px; padding-right: 14px;
                         alignment: center;
+                        spacing: 4px;
+                        HorizontalLayout {
+                            spacing: 6px; alignment: start;
+                            Rectangle { width: 8px; height: 8px; y: 3px; border-radius: 4px; background: Theme.accent-green; }
+                            Text { text: "STREAK"; color: Theme.text-muted; font-size: 9.5px; font-weight: 700; }
+                        }
                         Text {
-                            text: "Completion";
+                            text: root.current-streak + (root.current-streak == 1 ? " day" : " days");
+                            color: Theme.dark-mode ? Theme.accent-green.brighter(18%) : Theme.accent-green.darker(35%);
+                            font-size: 20px;
+                            font-weight: 800;
+                            overflow: elide;
+                        }
+                    }
+                }
+
+                BentoCard {
+                    vertical-stretch: 1;
+                    VerticalLayout {
+                        padding-left: 16px; padding-right: 14px;
+                        alignment: center;
+                        spacing: 4px;
+                        HorizontalLayout {
+                            spacing: 6px; alignment: start;
+                            Rectangle { width: 8px; height: 8px; y: 3px; border-radius: 4px; background: #22c55e; }
+                            Text { text: "CHECK-INS"; color: Theme.text-muted; font-size: 9.5px; font-weight: 700; }
+                        }
+                        Text {
+                            text: root.total-checkins + " total";
                             color: Theme.text-primary;
-                            font-size: Theme.large ? 17px : 15px;
-                            font-weight: 700;
+                            font-size: 20px;
+                            font-weight: 800;
                             overflow: elide;
-                        }
-                        if root.bucket-days > 1 : Text {
-                            text: "Grouped up to " + root.bucket-days + " days per point";
-                            color: Theme.text-muted;
-                            font-size: 10px;
-                            font-weight: 500;
-                        }
-                    }
-                    ChoiceChip {
-                        label: "Share report";
-                        dark-mode: root.dark-mode;
-                        clicked => { root.share-stats(); }
-                    }
-                }
-
-                line-chart := Rectangle {
-                    height: root.weekly-bars.length <= 7 ? 152px : 138px;
-                    background: transparent;
-
-                    property <int> count: root.weekly-bars.length;
-                    property <length> pad-top: root.weekly-bars.length <= 7 ? 20px : 10px;
-                    property <length> pad-bottom: 24px;
-                    property <length> axis-w: 32px;
-                    property <length> plot-x: self.axis-w;
-                    property <length> plot-w: Math.max(1px, self.width - self.axis-w - 8px);
-                    property <length> plot-h: Math.max(1px, self.height - self.pad-top - self.pad-bottom);
-                    property <length> dot-pad: 6px;
-                    property <int> label-step: self.count <= 7 ? 1 : (self.count <= 14 ? 2 : 5);
-
-                    // Y-axis percentage guides & labels (100%, 50%, 0%)
-                    for tick in [
-                        { pct: 100, lbl: "100%" },
-                        { pct: 50, lbl: "50%" },
-                        { pct: 0, lbl: "0%" },
-                    ] : Rectangle {
-                        x: 0;
-                        y: line-chart.pad-top + line-chart.plot-h * (100 - tick.pct) / 100;
-                        width: line-chart.width;
-                        height: 1px;
-                        background: transparent;
-
-                        Text {
-                            x: 0;
-                            y: -7px;
-                            width: line-chart.axis-w - 6px;
-                            text: tick.lbl;
-                            color: Theme.text-muted;
-                            font-size: 9px;
-                            font-weight: 600;
-                            horizontal-alignment: right;
-                            vertical-alignment: center;
-                        }
-
-                        Rectangle {
-                            x: line-chart.plot-x;
-                            y: 0;
-                            width: line-chart.plot-w;
-                            height: 1px;
-                            background: root.dark-mode ? #ffffff14 : #00000010;
-                        }
-                    }
-
-                    // Selected point vertical guide hairline
-                    if root.selected-bar-idx >= 0 && root.selected-bar-idx < line-chart.count : Rectangle {
-                        property <length> sel-x: line-chart.count <= 1
-                            ? (line-chart.plot-x + line-chart.plot-w / 2)
-                            : (line-chart.plot-x + line-chart.dot-pad + (line-chart.plot-w - line-chart.dot-pad * 2) * root.selected-bar-idx / (line-chart.count - 1));
-                        x: self.sel-x - 0.75px;
-                        y: line-chart.pad-top - 2px;
-                        width: 1.5px;
-                        height: line-chart.plot-h + 4px;
-                        background: Theme.accent-green.with-alpha(root.dark-mode ? 0.35 : 0.28);
-                    }
-
-                    // Animated left-to-right clip reveal for area fill, line segments, and dots
-                    Rectangle {
-                        x: line-chart.plot-x;
-                        y: 0;
-                        width: line-chart.plot-w * root.line-reveal;
-                        height: line-chart.height - line-chart.pad-bottom + 10px;
-                        clip: true;
-
-                        // Area fill + line segments between consecutive points
-                        for bar[bidx] in root.weekly-bars : Rectangle {
-                            visible: bidx > 0;
-                            x: 0;
-                            y: line-chart.pad-top;
-                            width: line-chart.plot-w;
-                            height: line-chart.plot-h;
-                            background: transparent;
-
-                            property <float> vw: line-chart.plot-w / 1px;
-                            property <float> vh: line-chart.plot-h / 1px;
-                            property <float> dp: line-chart.dot-pad / 1px;
-                            property <int> prev-pct: bidx > 0 ? Math.min(100, Math.max(0, root.weekly-bars[bidx - 1].percent)) : 0;
-                            property <int> cur-pct: Math.min(100, Math.max(0, bar.percent));
-                            property <float> x1: line-chart.count <= 1 ? (self.vw / 2) : (self.dp + (self.vw - self.dp * 2) * Math.max(0, bidx - 1) / Math.max(1, line-chart.count - 1));
-                            property <float> x2: line-chart.count <= 1 ? (self.vw / 2) : (self.dp + (self.vw - self.dp * 2) * bidx / Math.max(1, line-chart.count - 1));
-                            property <float> y1: self.vh * (100 - self.prev-pct) / 100;
-                            property <float> y2: self.vh * (100 - self.cur-pct) / 100;
-
-                            // Subtle translucent area fill under segment
-                            Path {
-                                x: 0; y: 0;
-                                width: parent.width;
-                                height: parent.height;
-                                viewbox-x: 0;
-                                viewbox-y: 0;
-                                viewbox-width: Math.max(1, parent.vw);
-                                viewbox-height: Math.max(1, parent.vh);
-                                commands: "M " + parent.x1 + " " + parent.vh + " L " + parent.x1 + " " + parent.y1 + " L " + parent.x2 + " " + parent.y2 + " L " + parent.x2 + " " + parent.vh + " Z";
-                                fill: @linear-gradient(180deg, Theme.accent-green.with-alpha(root.dark-mode ? 0.24 : 0.18) 0%, Theme.accent-green.with-alpha(0.01) 100%);
-                                stroke: transparent;
-                            }
-
-                            // Crisp anti-aliased line stroke
-                            Path {
-                                x: 0; y: 0;
-                                width: parent.width;
-                                height: parent.height;
-                                viewbox-x: 0;
-                                viewbox-y: 0;
-                                viewbox-width: Math.max(1, parent.vw);
-                                viewbox-height: Math.max(1, parent.vh);
-                                commands: "M " + parent.x1 + " " + parent.y1 + " L " + parent.x2 + " " + parent.y2;
-                                stroke: Theme.accent-green;
-                                stroke-width: 2.5px;
-                                stroke-line-cap: round;
-                                stroke-line-join: round;
-                                fill: transparent;
-                            }
-                        }
-
-                        // Data point dots (+ percent label when <= 7 points)
-                        for bar[bidx] in root.weekly-bars : Rectangle {
-                            property <bool> is-selected: root.selected-bar-idx == bidx;
-                            property <int> pct: Math.min(100, Math.max(0, bar.percent));
-                            property <length> cx: line-chart.count <= 1
-                                ? (line-chart.plot-w / 2)
-                                : (line-chart.dot-pad + (line-chart.plot-w - line-chart.dot-pad * 2) * bidx / (line-chart.count - 1));
-                            property <length> cy: line-chart.pad-top + line-chart.plot-h * (100 - self.pct) / 100;
-                            property <color> dot-color: bar.level == 3 ? #22c55e
-                                : bar.level == 2 ? #f59e0b
-                                : bar.level == 1 ? #fb923c
-                                : bar.level == 4 ? (root.dark-mode ? #dc2626 : #ef4444)
-                                : (root.dark-mode ? #71717a : #a1a1aa);
-                            property <length> dot-size: self.is-selected ? 10px
-                                : bar.is-today ? 8px
-                                : (line-chart.count <= 7 ? 7px : (line-chart.count <= 14 ? 5px : 4px));
-
-                            x: self.cx - 18px;
-                            y: 0;
-                            width: 36px;
-                            height: parent.height;
-                            background: transparent;
-
-                            if line-chart.count <= 7 : Text {
-                                x: 0;
-                                y: Math.max(0px, parent.cy - 18px);
-                                width: parent.width;
-                                text: bar.due-count == 0 ? "–" : bar.percent + "%";
-                                color: bar.is-today || parent.is-selected ? Theme.text-primary : Theme.text-muted;
-                                font-size: 9px;
-                                font-weight: 700;
-                                horizontal-alignment: center;
-                            }
-
-                            // Soft halo ring for active/selected point
-                            if root.selected-bar-idx == bidx : Rectangle {
-                                x: (parent.width - 18px) / 2;
-                                y: parent.cy - 9px;
-                                width: 18px;
-                                height: 18px;
-                                border-radius: 9px;
-                                background: parent.dot-color.with-alpha(0.24);
-                            }
-
-                            // Point marker dot
-                            Rectangle {
-                                x: (parent.width - parent.dot-size) / 2;
-                                y: parent.cy - parent.dot-size / 2;
-                                width: parent.dot-size;
-                                height: parent.dot-size;
-                                border-radius: parent.dot-size / 2;
-                                background: parent.dot-color;
-                                border-width: bar.is-today || parent.is-selected ? 2px : 1.5px;
-                                border-color: Theme.surface;
-
-                                animate width { duration: Theme.reduced ? 0ms : 180ms; }
-                                animate height { duration: Theme.reduced ? 0ms : 180ms; }
-                                animate y { duration: Theme.reduced ? 0ms : 220ms; easing: cubic-bezier(0.22, 1, 0.36, 1); }
-                                animate background { duration: Theme.reduced ? 0ms : 180ms; }
-                            }
-                        }
-                    }
-
-                    // X-axis labels & full-column accessible tap targets (outside clip so taps always work)
-                    for bar[bidx] in root.weekly-bars : Rectangle {
-                        property <length> col-w: line-chart.plot-w / Math.max(1, line-chart.count);
-                        property <length> cx: line-chart.count <= 1
-                            ? (line-chart.plot-x + line-chart.plot-w / 2)
-                            : (line-chart.plot-x + line-chart.dot-pad + (line-chart.plot-w - line-chart.dot-pad * 2) * bidx / (line-chart.count - 1));
-
-                        x: self.cx - self.col-w / 2;
-                        y: 0;
-                        width: self.col-w;
-                        height: line-chart.height;
-                        background: transparent;
-
-                        if line-chart.count <= 7 || Math.mod(bidx, line-chart.label-step) == 0 || bidx == line-chart.count - 1 : Text {
-                            x: -10px;
-                            y: line-chart.height - line-chart.pad-bottom + 6px;
-                            width: parent.width + 20px;
-                            text: bar.label;
-                            color: bar.is-today || root.selected-bar-idx == bidx ? Theme.text-primary : Theme.text-muted;
-                            font-size: line-chart.count <= 7 ? 11px : 9px;
-                            font-weight: bar.is-today || root.selected-bar-idx == bidx ? 800 : 600;
-                            horizontal-alignment: center;
-                            overflow: elide;
-                        }
-
-                        TouchArea {
-                            accessible-role: button;
-                            accessible-checked: root.selected-bar-idx == bidx;
-                            accessible-label: bar.due-count == 0
-                                ? bar.date-str + " no habits due"
-                                : bar.date-str + " " + bar.done-count + " of " + bar.due-count + " completed, " + bar.percent + " percent";
-                            accessible-action-default => {
-                                root.selected-bar-idx = bidx;
-                                root.selected-bar-label = bar.due-count == 0
-                                    ? bar.date-str + "  ·  No habits due"
-                                    : bar.date-str + "  ·  " + bar.done-count + " / " + bar.due-count + " completed (" + bar.percent + "%)";
-                            }
-                            clicked => {
-                                root.selected-bar-idx = bidx;
-                                root.selected-bar-label = bar.due-count == 0
-                                    ? bar.date-str + "  ·  No habits due"
-                                    : bar.date-str + "  ·  " + bar.done-count + " / " + bar.due-count + " completed (" + bar.percent + "%)";
-                            }
-                        }
-                    }
-                }
-
-                if root.selected-bar-label != "" : Rectangle {
-                    height: bar-pill-txt.preferred-height + 14px;
-                    border-radius: 9px;
-                    background: Theme.surface-muted;
-                    bar-pill-txt := VerticalLayout {
-                        padding-left: 10px;
-                        padding-right: 10px;
-                        padding-top: 7px;
-                        padding-bottom: 7px;
-                        Text {
-                            text: root.selected-bar-label;
-                            wrap: word-wrap;
-                            color: Theme.text-secondary;
-                            font-size: 11px;
-                            font-weight: 600;
-                            horizontal-alignment: center;
                         }
                     }
                 }
             }
         }
 
-        // Category Breakdown Card (NEW)
-        if root.section == 0 && root.category-stats.length > 0 : StatCard {
-            height: cat-stack.preferred-height;
-            cat-stack := VerticalLayout {
-                padding: 16px;
-                spacing: 10px;
-                Text {
-                    text: "By category";
-                    color: Theme.text-primary;
-                    font-size: Theme.large ? 17px : 15px;
-                    font-weight: 700;
-                }
-                for cs in root.category-stats : VerticalLayout {
-                    spacing: 5px;
-                    HorizontalLayout {
-                        spacing: 8px;
-                        VerticalLayout {
-                            alignment: center;
-                            Rectangle {
-                                width: 8px;
-                                height: 8px;
-                                border-radius: 4px;
-                                background: Theme.category-color(cs.category);
-                            }
-                        }
-                        Text {
-                            horizontal-stretch: 1;
-                            text: cs.label;
-                            color: Theme.text-secondary;
-                            font-size: 11px;
-                            font-weight: 700;
-                            overflow: elide;
-                            vertical-alignment: center;
-                        }
-                        Text {
-                            text: cs.done-count + "/" + cs.due-count;
-                            color: Theme.text-muted;
-                            font-size: 11px;
-                            font-weight: 500;
-                            vertical-alignment: center;
-                        }
-                        Text {
-                            text: cs.rate + "%";
-                            color: Theme.text-primary;
-                            font-size: 12px;
-                            font-weight: 700;
-                            vertical-alignment: center;
-                        }
-                    }
-                    Rectangle {
-                        height: 6px;
-                        border-radius: 3px;
-                        background: Theme.surface-muted;
-                        clip: true;
-                        Rectangle {
-                            x: 0;
-                            y: 0;
-                            width: parent.width * Math.min(100, Math.max(0, cs.rate)) / 100;
-                            height: parent.height;
-                            border-radius: 3px;
-                            background: Theme.category-color(cs.category);
-                            animate width { duration: Theme.reduced ? 0ms : 260ms; easing: cubic-bezier(0.22, 1, 0.36, 1); }
-                        }
-                    }
-                }
-            }
-        }
-
-        // Per-Habit Breakdown Card (active/due habits only + Best/Focus sort toggle)
-        if root.section == 0 && root.habit-stats.length > 0 : StatCard {
-            height: hb-stack.preferred-height;
-            hb-stack := VerticalLayout {
-                padding: 16px;
+        // Completion Wave Area + Line Card
+        if root.section == 0 && root.weekly-bars.length > 0 : BentoCard {
+            VerticalLayout {
+                padding: 14px;
                 spacing: 8px;
 
                 HorizontalLayout {
+                    alignment: space-between;
                     spacing: 8px;
                     Text {
-                        horizontal-stretch: 1;
-                        text: "Per-habit";
+                        text: "Completion";
                         color: Theme.text-primary;
-                        font-size: Theme.large ? 17px : 15px;
+                        font-size: 14.5px;
                         font-weight: 700;
                         vertical-alignment: center;
-                        overflow: elide;
                     }
-                    ChoiceChip {
-                        label: root.weakest-first ? "Needs focus" : "Best first";
-                        a11y-label: root.weakest-first ? "Sort: Needs focus first. Toggle sort order." : "Sort: Best first. Toggle sort order.";
-                        dark-mode: root.dark-mode;
-                        clicked => { root.weakest-first = !root.weakest-first; }
+                    if root.period-summary-label != "" : Rectangle {
+                        height: 22px;
+                        width: ps-txt.preferred-width + 16px;
+                        border-radius: 11px;
+                        background: Theme.accent-green.with-alpha(root.dark-mode ? 0.18 : 0.14);
+                        ps-txt := Text {
+                            text: root.period-summary-label;
+                            color: root.dark-mode ? Theme.accent-green.brighter(20%) : Theme.accent-green.darker(40%);
+                            font-size: 9.5px;
+                            font-weight: 700;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
                     }
                 }
 
-                for hs[idx] in root.habit-stats : Rectangle {
-                    property <HabitStatItem> item: root.weakest-first
-                        ? root.habit-stats[root.habit-stats.length - 1 - idx]
-                        : hs;
-                    height: hs-inner.preferred-height;
-                    border-radius: 10px;
-                    background: hs-touch.pressed ? Theme.surface-muted : transparent;
+                comp-chart := Rectangle {
+                    height: 98px;
+                    property <int> count: root.weekly-bars.length;
+                    property <length> pad-top: 8px;
+                    property <length> plot-h: 66px;
+                    property <length> dot-pad: self.count <= 7 ? 12px : 5px;
+                    property <float> vw: self.width / 1px;
+                    property <float> vh: self.height / 1px;
+                    property <int> stride: self.count <= 7 ? 1 : (self.count <= 14 ? 2 : 5);
 
-                    hs-touch := TouchArea {
-                        accessible-role: button;
-                        accessible-label: item.title + ", " + item.ratio-label + " due, " + item.rate + " percent, " + item.streak + " day streak";
-                        accessible-action-default => { root.open-habit-info(item.id); }
-                        clicked => { root.open-habit-info(item.id); }
+                    for r in [0, 1, 2] : Rectangle {
+                        x: 0; y: comp-chart.pad-top + comp-chart.plot-h * r / 2;
+                        width: parent.width; height: 1px;
+                        background: root.dark-mode ? #ffffff12 : #0f172a12;
                     }
 
-                    hs-inner := VerticalLayout {
-                        padding-top: 6px;
-                        padding-bottom: 6px;
-                        spacing: 7px;
-                        property <color> bar-col: item.rate >= 80 ? #22c55e
-                            : item.rate >= 50 ? #f59e0b
-                            : #ef4444;
-                        property <color> txt-col: root.dark-mode
-                            ? (item.rate >= 80 ? #4ade80 : item.rate >= 50 ? #fbbf24 : #f87171)
-                            : (item.rate >= 80 ? #15803d : item.rate >= 50 ? #b45309 : #b91c1c);
+                    for bar[bi] in root.weekly-bars : Rectangle {
+                        property <float> x1: comp-chart.count <= 1 ? comp-chart.vw / 2
+                            : ((comp-chart.dot-pad + (comp-chart.width - comp-chart.dot-pad * 2) * (bi - 1) / (comp-chart.count - 1)) / 1px);
+                        property <float> x2: comp-chart.count <= 1 ? comp-chart.vw / 2
+                            : ((comp-chart.dot-pad + (comp-chart.width - comp-chart.dot-pad * 2) * bi / (comp-chart.count - 1)) / 1px);
+                        property <float> p1: bi > 0 ? Math.min(100, Math.max(0, root.weekly-bars[bi - 1].percent)) : 0;
+                        property <float> p2: Math.min(100, Math.max(0, bar.percent));
+                        property <float> y1: (comp-chart.pad-top + comp-chart.plot-h * (100 - self.p1) / 100) / 1px;
+                        property <float> y2: (comp-chart.pad-top + comp-chart.plot-h * (100 - self.p2) / 100) / 1px;
+                        property <float> by: (comp-chart.pad-top + comp-chart.plot-h) / 1px;
 
-                        if idx > 0 : Rectangle {
-                            height: 1px;
-                            background: Theme.border;
-                        }
+                        visible: bi > 0;
+                        x: 0; y: 0; width: parent.width; height: parent.height;
+                        background: transparent;
 
-                        HorizontalLayout {
-                            spacing: 10px;
-                            VerticalLayout {
-                                horizontal-stretch: 1;
-                                spacing: 2px;
-                                Text {
-                                    text: item.title;
-                                    color: Theme.text-primary;
-                                    font-size: Theme.large ? 15px : 13px;
-                                    font-weight: 600;
-                                    horizontal-alignment: left;
-                                    overflow: elide;
-                                }
-                                Text {
-                                    text: item.ratio-label + " due  ·  " + item.streak + "d streak";
-                                    color: Theme.text-muted;
-                                    font-size: Theme.large ? 11px : 10px;
-                                    font-weight: 500;
-                                    horizontal-alignment: left;
-                                    overflow: elide;
-                                }
-                            }
-                            Text {
-                                text: item.rate + "%";
-                                color: txt-col;
-                                font-size: 15px;
-                                font-weight: 700;
-                                vertical-alignment: center;
-                            }
+                        Path {
+                            x: 0; y: 0; width: parent.width; height: parent.height;
+                            viewbox-x: 0; viewbox-y: 0;
+                            viewbox-width: Math.max(1, comp-chart.vw);
+                            viewbox-height: Math.max(1, comp-chart.vh);
+                            commands: "M " + parent.x1 + " " + parent.by + " L " + parent.x1 + " " + parent.y1 + " L " + parent.x2 + " " + parent.y2 + " L " + parent.x2 + " " + parent.by + " Z";
+                            fill: @linear-gradient(180deg, Theme.accent-green.with-alpha(root.dark-mode ? 0.24 : 0.18) 0%, Theme.accent-green.with-alpha(0.01) 100%);
+                            stroke: transparent;
                         }
+                        Path {
+                            x: 0; y: 0; width: parent.width; height: parent.height;
+                            viewbox-x: 0; viewbox-y: 0;
+                            viewbox-width: Math.max(1, comp-chart.vw);
+                            viewbox-height: Math.max(1, comp-chart.vh);
+                            commands: "M " + parent.x1 + " " + parent.y1 + " L " + parent.x2 + " " + parent.y2;
+                            stroke: Theme.accent-green;
+                            stroke-width: 2.6px;
+                            stroke-line-cap: round;
+                            stroke-line-join: round;
+                            fill: transparent;
+                        }
+                    }
+
+                    for bar[bi] in root.weekly-bars : Rectangle {
+                        property <length> cx: comp-chart.count <= 1 ? comp-chart.width / 2
+                            : (comp-chart.dot-pad + (comp-chart.width - comp-chart.dot-pad * 2) * bi / (comp-chart.count - 1));
+                        property <length> cy: comp-chart.pad-top + comp-chart.plot-h * (100 - Math.min(100, Math.max(0, bar.percent))) / 100;
+                        property <bool> show-lbl: comp-chart.count <= 7 || bi == 0 || bi == comp-chart.count - 1 || bar.is-today || Math.mod(bi, comp-chart.stride) == 0;
+                        property <length> ds: bar.is-today ? 10px : (comp-chart.count <= 7 ? 8px : 5px);
+
+                        x: self.cx - 14px; y: 0; width: 28px; height: parent.height;
+                        background: transparent;
 
                         Rectangle {
-                            height: 7px;
-                            border-radius: 3.5px;
-                            background: Theme.surface-muted;
-                            clip: true;
-                            Rectangle {
-                                x: 0;
-                                y: 0;
-                                width: parent.width * Math.min(100, Math.max(0, item.rate)) / 100;
-                                height: parent.height;
-                                border-radius: 3.5px;
-                                background: bar-col.with-alpha(0.84);
-                                animate width { duration: Theme.reduced ? 0ms : 260ms; easing: cubic-bezier(0.22, 1, 0.36, 1); }
-                            }
+                            x: (parent.width - parent.ds) / 2;
+                            y: parent.cy - parent.ds / 2;
+                            width: parent.ds; height: parent.ds;
+                            border-radius: parent.ds / 2;
+                            background: Theme.accent-green;
+                            border-width: 1.5px;
+                            border-color: Theme.surface;
+                        }
+                        if self.show-lbl : Text {
+                            x: -4px; y: comp-chart.pad-top + comp-chart.plot-h + 10px;
+                            width: parent.width + 8px;
+                            text: bar.label;
+                            color: bar.is-today ? Theme.text-primary : Theme.text-muted;
+                            font-size: 9.5px;
+                            font-weight: bar.is-today ? 800 : 600;
+                            horizontal-alignment: center;
+                            overflow: elide;
                         }
                     }
                 }
             }
         }
 
-        // ==================== CALENDAR TAB ====================
-        if root.section == 1 && root.heatmap.length == 42 : StatCard {
-            height: cal-stack.preferred-height;
-            cal-stack := VerticalLayout {
+        // Categories Breakdown Bento Card
+        if root.section == 0 && root.category-stats.length > 0 : BentoCard {
+            VerticalLayout {
                 padding: 14px;
                 spacing: 10px;
+                Text { text: "Categories"; color: Theme.text-primary; font-size: 14.5px; font-weight: 700; }
 
-                HorizontalLayout {
-                    spacing: 8px;
-                    Rectangle {
-                        width: 36px;
-                        height: 36px;
-                        border-radius: 10px;
-                        background: Theme.surface-muted;
-                        Text {
-                            text: "‹";
-                            color: Theme.text-primary;
-                            font-size: 19px;
-                            font-weight: 600;
-                            horizontal-alignment: center;
-                            vertical-alignment: center;
-                        }
-                        TouchArea {
-                            accessible-role: button;
-                            accessible-label: "Previous month";
-                            accessible-action-default => { root.prev-month(); }
-                            clicked => { root.prev-month(); }
-                        }
-                    }
-
-                    VerticalLayout {
-                        horizontal-stretch: 1;
-                        alignment: center;
-                        Text {
-                            text: root.calendar-month-label;
-                            color: Theme.text-primary;
-                            font-size: Theme.large ? 17px : 15px;
-                            font-weight: 700;
-                            horizontal-alignment: center;
-                            overflow: elide;
-                        }
-                        Text {
-                            text: root.month-rate + "% monthly completion";
-                            color: Theme.text-muted;
-                            font-size: 11px;
-                            horizontal-alignment: center;
-                        }
-                    }
-
-                    Rectangle {
-                        width: 36px;
-                        height: 36px;
-                        border-radius: 10px;
-                        background: Theme.surface-muted;
-                        Text {
-                            text: "›";
-                            color: Theme.text-primary;
-                            font-size: 19px;
-                            font-weight: 600;
-                            horizontal-alignment: center;
-                            vertical-alignment: center;
-                        }
-                        TouchArea {
-                            accessible-role: button;
-                            accessible-label: "Next month";
-                            accessible-action-default => { root.next-month(); }
-                            clicked => { root.next-month(); }
-                        }
-                    }
-                }
-
-                if !root.calendar-is-current-month : HorizontalLayout {
-                    alignment: center;
-                    ChoiceChip {
-                        label: "Jump to today";
-                        dark-mode: root.dark-mode;
-                        clicked => { root.jump-to-today-month(); }
-                    }
-                }
-
-                HorizontalLayout {
+                for cat in root.category-stats : VerticalLayout {
                     spacing: 5px;
-                    Text { text: root.week-start-sun ? "S" : "M"; horizontal-stretch: 1; color: Theme.text-muted; font-size: 10px; font-weight: 700; horizontal-alignment: center; }
-                    Text { text: root.week-start-sun ? "M" : "T"; horizontal-stretch: 1; color: Theme.text-muted; font-size: 10px; font-weight: 700; horizontal-alignment: center; }
-                    Text { text: root.week-start-sun ? "T" : "W"; horizontal-stretch: 1; color: Theme.text-muted; font-size: 10px; font-weight: 700; horizontal-alignment: center; }
-                    Text { text: root.week-start-sun ? "W" : "T"; horizontal-stretch: 1; color: Theme.text-muted; font-size: 10px; font-weight: 700; horizontal-alignment: center; }
-                    Text { text: root.week-start-sun ? "T" : "F"; horizontal-stretch: 1; color: Theme.text-muted; font-size: 10px; font-weight: 700; horizontal-alignment: center; }
-                    Text { text: root.week-start-sun ? "F" : "S"; horizontal-stretch: 1; color: Theme.text-muted; font-size: 10px; font-weight: 700; horizontal-alignment: center; }
-                    Text { text: root.week-start-sun ? "S" : "S"; horizontal-stretch: 1; color: Theme.text-muted; font-size: 10px; font-weight: 700; horizontal-alignment: center; }
-                }
-
-                for r in 6 : HorizontalLayout {
-                    spacing: 5px;
-                    for c in 7 : HeatTile {
-                        height: 36px;
-                        cell: root.heatmap[r * 7 + c];
-                        dark-mode: root.dark-mode;
-                        is-selected: root.selected-cal-date != "" && root.selected-cal-date == root.heatmap[r * 7 + c].date-str;
-                        clicked => { root.select-calendar-date(root.heatmap[r * 7 + c].date-str); }
+                    HorizontalLayout {
+                        alignment: space-between;
+                        Text { text: cat.label; color: Theme.text-secondary; font-size: 11.5px; font-weight: 600; }
+                        Text { text: cat.rate + "%"; color: Theme.text-primary; font-size: 11.5px; font-weight: 700; }
                     }
-                }
-
-                HorizontalLayout {
-                    spacing: 6px;
-                    alignment: center;
-                    for key in [
-                        { label: "None", tint: root.dark-mode ? #1c1c20 : #e4e4e7 },
-                        { label: "Missed", tint: root.dark-mode ? #7f1d1d88 : #fecaca },
-                        { label: "<50%", tint: #22c55e28 },
-                        { label: "50-79%", tint: #22c55e52 },
-                        { label: "80%+", tint: #22c55e8a },
-                    ] : HorizontalLayout {
-                        spacing: 3px;
-                        alignment: center;
-                        Rectangle { width: 8px; height: 8px; border-radius: 2.5px; background: key.tint; }
-                        Text { text: key.label; color: Theme.text-muted; font-size: 9px; font-weight: 600; vertical-alignment: center; }
-                    }
-                }
-
-                if root.selected-day-label != "" : Rectangle {
-                    height: day-pill-txt.preferred-height + 12px;
-                    border-radius: 9px;
-                    background: Theme.surface-muted;
-                    day-pill-txt := VerticalLayout {
-                        padding-left: 10px;
-                        padding-right: 10px;
-                        padding-top: 6px;
-                        padding-bottom: 6px;
-                        Text {
-                            text: root.selected-day-label;
-                            color: Theme.text-secondary;
-                            font-size: 11px;
-                            font-weight: 600;
-                            horizontal-alignment: center;
-                            wrap: word-wrap;
-                        }
-                    }
-                }
-
-                if root.selected-cal-date != "" : ChoiceChip {
-                    label: "Open day in Today";
-                    dark-mode: root.dark-mode;
-                    clicked => { root.open-calendar-date(root.selected-cal-date); }
-                }
-
-                if root.selected-cal-date != "" && root.cal-day-habits.length > 0 : VerticalLayout {
-                    spacing: 6px;
-                    padding-top: 2px;
-
-                    for dh in root.cal-day-habits : HorizontalLayout {
-                        spacing: 8px;
-                        VerticalLayout {
-                            alignment: center;
-                            Rectangle {
-                                width: 8px;
-                                height: 8px;
-                                border-radius: 4px;
-                                background: Theme.icon-color(dh.icon-id);
-                            }
-                        }
-                        Text {
-                            horizontal-stretch: 1;
-                            text: dh.title;
-                            color: dh.completed ? Theme.text-primary : Theme.text-muted;
-                            font-size: Theme.large ? 14px : 12px;
-                            font-weight: dh.completed ? 600 : 500;
-                            overflow: elide;
-                            vertical-alignment: center;
-                        }
-                        Text {
-                            text: dh.status;
-                            color: dh.completed
-                                ? (root.dark-mode ? Theme.accent-green : #15803d)
-                                : Theme.text-muted;
-                            font-size: 11px;
-                            font-weight: 700;
-                            vertical-alignment: center;
-                        }
-                        ChoiceChip {
-                            label: "Edit";
-                            a11y-label: "Edit " + dh.title;
-                            dark-mode: root.dark-mode;
-                            clicked => { root.edit-checkin(dh.id); }
+                    Rectangle {
+                        height: 6px; border-radius: 3px; background: Theme.surface-muted;
+                        Rectangle {
+                            x: 0; height: 6px; border-radius: 3px;
+                            width: parent.width * Math.min(100, Math.max(0, cat.rate)) / 100;
+                            background: Theme.category-color(cat.category);
                         }
                     }
                 }
             }
         }
 
-        // ==================== INSIGHTS TAB (Trends + Mood) ====================
-        if root.section == 2 : StatCard {
-            height: insight-stack.preferred-height;
-            insight-stack := VerticalLayout {
-                padding: 16px;
-                spacing: 10px;
+        // ==================== TAB 1: MONTH (Calendar Bento) ====================
+        if root.section == 1 : Rectangle {
+            height: 44px;
+            border-radius: 22px;
+            background: Theme.surface;
+            border-width: 1px;
+            border-color: Theme.border;
+            HorizontalLayout {
+                padding-left: 10px; padding-right: 10px;
+                alignment: space-between;
+                Rectangle {
+                    width: 32px; height: 32px; y: 6px; border-radius: 16px;
+                    background: prev-m.pressed ? Theme.surface-muted : transparent;
+                    Text { text: "‹"; color: Theme.text-primary; font-size: 20px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
+                    prev-m := TouchArea { accessible-role: button; accessible-label: "Previous month"; clicked => { root.prev-month(); } }
+                }
                 Text {
-                    text: "Last 52 weeks";
-                    color: Theme.text-primary;
-                    font-weight: 700;
-                    font-size: Theme.large ? 17px : 15px;
+                    text: root.calendar-month-label;
+                    color: Theme.text-primary; font-size: 14px; font-weight: 700;
+                    vertical-alignment: center;
                 }
                 Rectangle {
-                    accessible-role: image;
-                    accessible-label: "52-week habit completion heatmap";
-                    height: 65px;
-                    for value[i] in root.activity-grid : Rectangle {
-                        x: Math.floor(i / 7) * parent.width / 53;
-                        y: Math.mod(i, 7) * 9px;
-                        width: Math.max(1px, parent.width / 53 - 1px);
-                        height: 8px;
-                        border-radius: 1.5px;
-                        background: value == -2 ? (root.dark-mode ? #52525b : #94a3b8)
-                            : value < 0 ? (root.dark-mode ? #232329 : #e4e4e7)
-                            : value == 0 ? (root.dark-mode ? #7f1d1dcc : #fecaca)
-                            : value < 50 ? #22c55e38
-                            : value < 80 ? #22c55e70
-                            : #22c55ec2;
+                    width: 32px; height: 32px; y: 6px; border-radius: 16px;
+                    background: next-m.pressed ? Theme.surface-muted : transparent;
+                    Text { text: "›"; color: Theme.text-primary; font-size: 20px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
+                    next-m := TouchArea { accessible-role: button; accessible-label: "Next month"; clicked => { root.next-month(); } }
+                }
+            }
+        }
+
+        if root.section == 1 : BentoCard {
+            VerticalLayout {
+                padding: 14px;
+                spacing: 10px;
+                HorizontalLayout {
+                    alignment: space-between;
+                    Text { text: "Monthly rate"; color: Theme.text-secondary; font-size: 13px; font-weight: 700; vertical-alignment: center; }
+                    Rectangle {
+                        height: 22px; width: mr-txt.preferred-width + 18px; border-radius: 11px;
+                        background: Theme.accent-green.with-alpha(root.dark-mode ? 0.20 : 0.14);
+                        mr-txt := Text {
+                            text: root.month-rate + "%";
+                            color: root.dark-mode ? Theme.accent-green.brighter(20%) : Theme.accent-green.darker(40%);
+                            font-size: 11px; font-weight: 800;
+                            horizontal-alignment: center; vertical-alignment: center;
+                        }
                     }
                 }
                 HorizontalLayout {
-                    spacing: 6px;
-                    alignment: center;
-                    for key in [
-                        { label: "None", tint: root.dark-mode ? #232329 : #e4e4e7 },
-                        { label: "Today", tint: root.dark-mode ? #52525b : #94a3b8 },
-                        { label: "Missed", tint: root.dark-mode ? #7f1d1dcc : #fecaca },
+                    spacing: 5px;
+                    for wd in (root.week-start-sun ? ["S","M","T","W","T","F","S"] : ["M","T","W","T","F","S","S"]) : Text {
+                        horizontal-stretch: 1; text: wd; color: Theme.text-muted;
+                        font-size: 9.5px; font-weight: 700; horizontal-alignment: center;
+                    }
+                }
+                VerticalLayout {
+                    spacing: 5px;
+                    for row in [0, 1, 2, 3, 4, 5] : HorizontalLayout {
+                        visible: row * 7 < root.heatmap.length;
+                        spacing: 5px;
+                        for col in [0, 1, 2, 3, 4, 5, 6] : HeatTile {
+                            cell: row * 7 + col < root.heatmap.length ? root.heatmap[row * 7 + col] : { level: 0, day-num: "", date-str: "", done-count: 0, in-month: false, is-future: false, is-today: false };
+                            dark-mode: root.dark-mode;
+                            is-selected: row * 7 + col < root.heatmap.length && root.selected-cal-date == root.heatmap[row * 7 + col].date-str && root.heatmap[row * 7 + col].date-str != "";
+                            clicked => {
+                                if row * 7 + col < root.heatmap.length && root.heatmap[row * 7 + col].in-month {
+                                    root.select-calendar-date(root.heatmap[row * 7 + col].date-str);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        if root.section == 1 && root.selected-day-label != "" : BentoCard {
+            VerticalLayout {
+                padding: 16px;
+                spacing: 10px;
+                HorizontalLayout {
+                    alignment: space-between;
+                    Text { text: root.selected-day-label; color: Theme.text-primary; font-size: 13.5px; font-weight: 700; vertical-alignment: center; overflow: elide; }
+                }
+                for item in root.cal-day-habits : HorizontalLayout {
+                    spacing: 10px;
+                    height: 30px;
+                    Rectangle {
+                        width: 8px; height: 8px; border-radius: 4px; y: 11px;
+                        background: item.completed ? #22c55e : #ef4444;
+                    }
+                    Text { horizontal-stretch: 1; text: item.title; color: Theme.text-primary; font-size: 12.5px; font-weight: 600; vertical-alignment: center; overflow: elide; }
+                    Text { horizontal-stretch: 0; horizontal-alignment: right; text: item.status; color: item.completed ? #22c55e : #ef4444; font-size: 10.5px; font-weight: 700; vertical-alignment: center; }
+                    TouchArea { clicked => { root.edit-checkin(item.id); } }
+                }
+            }
+        }
+
+        // ==================== TAB 2: TRENDS (Heatmap + Mood Flow + Weekly Review) ====================
+        if root.section == 2 && root.activity-grid.length > 0 : BentoCard {
+            VerticalLayout {
+                padding: 14px;
+                spacing: 10px;
+                HorizontalLayout {
+                    alignment: space-between;
+                    Text { text: "Last 52 weeks"; color: Theme.text-primary; font-size: 14.5px; font-weight: 700; }
+                }
+                VerticalLayout {
+                    spacing: 2px;
+                    for r in [0, 1, 2, 3, 4, 5, 6] : HorizontalLayout {
+                        spacing: 2px;
+                        for c in [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25] : Rectangle {
+                            property <int> v: (r * 26 + c) < root.activity-grid.length ? root.activity-grid[r * 26 + c] : 0;
+                            horizontal-stretch: 1;
+                            height: 10px;
+                            border-radius: 2.5px;
+                            background: self.v <= 0 ? (root.dark-mode ? #1c1c23 : #e4e4e7)
+                                : self.v < 50 ? #22c55e38
+                                : self.v < 80 ? #22c55e70
+                                : #22c55ec2;
+                        }
+                    }
+                }
+                HorizontalLayout {
+                    spacing: 10px;
+                    alignment: start;
+                    for entry in [
+                        { label: "None", tint: root.dark-mode ? #1c1c23 : #e4e4e7 },
                         { label: "<50%", tint: #22c55e38 },
                         { label: "50-79%", tint: #22c55e70 },
                         { label: "80%+", tint: #22c55ec2 },
                     ] : HorizontalLayout {
-                        spacing: 3px;
-                        alignment: center;
-                        Rectangle { width: 8px; height: 8px; border-radius: 2px; background: key.tint; }
-                        Text { text: key.label; color: Theme.text-muted; font-size: 9px; font-weight: 600; vertical-alignment: center; }
+                        spacing: 4px;
+                        Rectangle { width: 9px; height: 9px; y: 2px; border-radius: 2px; background: entry.tint; }
+                        Text { text: entry.label; color: Theme.text-muted; font-size: 9px; font-weight: 600; }
                     }
                 }
             }
         }
 
-        if root.section == 2 && root.mood-bars.length > 0 : StatCard {
-            height: mood-stack.preferred-height;
-            mood-stack := VerticalLayout {
-                padding: 16px;
-                spacing: 12px;
-
+        // Mood Flow Wave Card (Option 1)
+        if root.section == 2 && root.mood-bars.length > 0 : BentoCard {
+            VerticalLayout {
+                padding: 14px;
+                spacing: 8px;
                 HorizontalLayout {
-                    spacing: 8px;
-                    Text {
-                        text: "Mood history";
-                        color: Theme.text-primary;
-                        font-size: Theme.large ? 17px : 15px;
-                        font-weight: 700;
-                        vertical-alignment: center;
-                    }
-                    Rectangle { horizontal-stretch: 1; }
+                    alignment: space-between;
+                    Text { text: "Mood flow"; color: Theme.text-primary; font-size: 14.5px; font-weight: 700; vertical-alignment: center; }
                     if root.avg-mood-label != "" : Rectangle {
-                        height: 24px;
-                        border-radius: 12px;
-                        background: Theme.accent-green.with-alpha(root.dark-mode ? 0.16 : 0.12);
-                        HorizontalLayout {
-                            padding-left: 10px;
-                            padding-right: 10px;
-                            Text {
-                                text: root.avg-mood-label;
-                                color: root.dark-mode ? Theme.accent-green.brighter(25%) : Theme.accent-green.darker(45%);
-                                font-size: 10.5px;
-                                font-weight: 700;
-                                vertical-alignment: center;
-                                overflow: elide;
-                            }
+                        height: 22px; width: am-txt.preferred-width + 16px; border-radius: 11px;
+                        background: #38bdf8.with-alpha(root.dark-mode ? 0.18 : 0.14);
+                        am-txt := Text {
+                            text: root.avg-mood-label;
+                            color: root.dark-mode ? #38bdf8 : #0369a1;
+                            font-size: 10px; font-weight: 700;
+                            horizontal-alignment: center; vertical-alignment: center;
                         }
                     }
                 }
 
-                // Mood distribution stacked bar
-                if root.mood-total > 0 && root.mood-counts.length == 4 : VerticalLayout {
-                    spacing: 6px;
-                    Rectangle {
-                        height: 7px;
-                        border-radius: 3.5px;
-                        background: Theme.surface-muted;
-                        clip: true;
-                        HorizontalLayout {
-                            spacing: 0px;
-                            if root.mood-counts[3] > 0 : Rectangle { horizontal-stretch: root.mood-counts[3]; background: #22c55e; }
-                            if root.mood-counts[2] > 0 : Rectangle { horizontal-stretch: root.mood-counts[2]; background: #38bdf8; }
-                            if root.mood-counts[1] > 0 : Rectangle { horizontal-stretch: root.mood-counts[1]; background: #f59e0b; }
-                            if root.mood-counts[0] > 0 : Rectangle { horizontal-stretch: root.mood-counts[0]; background: #ef4444; }
-                        }
-                    }
-                    HorizontalLayout {
-                        spacing: 10px;
-                        alignment: center;
-                        for entry in [
-                            { label: "Great " + root.mood-counts[3], col: #22c55e },
-                            { label: "Good " + root.mood-counts[2], col: #38bdf8 },
-                            { label: "Okay " + root.mood-counts[1], col: #f59e0b },
-                            { label: "Low " + root.mood-counts[0], col: #ef4444 },
-                        ] : HorizontalLayout {
-                            spacing: 4px;
-                            alignment: center;
-                            Rectangle { width: 7px; height: 7px; border-radius: 3.5px; background: entry.col; }
-                            Text { text: entry.label; color: Theme.text-muted; font-size: 9.5px; font-weight: 600; }
-                        }
-                    }
-                }
-
-                // Mood Flow Line + Colored Nodes
-                mood-chart := Rectangle {
-                    height: 132px;
-                    background: transparent;
-
+                mf-chart := Rectangle {
+                    height: 124px;
                     property <int> count: root.mood-bars.length;
                     property <length> label-w: 36px;
-                    property <length> plot-x: self.label-w;
                     property <length> plot-w: Math.max(40px, self.width - self.label-w - 4px);
                     property <length> pad-top: 10px;
-                    property <length> plot-h: 92px;
-                    property <length> dot-pad: self.count <= 7 ? 14px : (self.count <= 14 ? 8px : 4px);
+                    property <length> plot-h: 86px;
+                    property <length> dot-pad: self.count <= 7 ? 12px : 5px;
                     property <float> vw: self.plot-w / 1px;
-                    property <float> vh: (self.plot-h + self.pad-top * 2) / 1px;
-                    property <int> label-stride: self.count <= 7 ? 1 : (self.count <= 14 ? 2 : (self.count <= 21 ? 3 : 5));
+                    property <float> vh: self.height / 1px;
 
-                    // Y-axis labels + 4 hairline guide tracks (Great -> Low)
-                    for guide[gidx] in [
+                    for guide in [
                         { label: "Great", row: 0 },
                         { label: "Good", row: 1 },
                         { label: "Okay", row: 2 },
                         { label: "Low", row: 3 },
                     ] : Rectangle {
-                        x: 0;
-                        y: mood-chart.pad-top + mood-chart.plot-h * guide.row / 3;
-                        width: parent.width;
-                        height: 1px;
-                        background: transparent;
-
-                        Text {
-                            x: 0;
-                            y: -7px;
-                            width: mood-chart.label-w - 6px;
-                            text: guide.label;
-                            color: Theme.text-muted;
-                            font-size: 9px;
-                            font-weight: 600;
-                            vertical-alignment: center;
-                        }
-                        Rectangle {
-                            x: mood-chart.plot-x;
-                            y: 0;
-                            width: mood-chart.plot-w;
-                            height: 1px;
-                            background: Theme.dark-mode ? #ffffff12 : #0f172a12;
-                        }
+                        x: 0; y: mf-chart.pad-top + mf-chart.plot-h * guide.row / 3;
+                        width: parent.width; height: 1px;
+                        Text { x: 0; y: -7px; width: 32px; text: guide.label; color: Theme.text-muted; font-size: 9px; font-weight: 600; }
+                        Rectangle { x: mf-chart.label-w; y: 0; width: mf-chart.plot-w; height: 1px; background: root.dark-mode ? #ffffff12 : #0f172a12; }
                     }
 
-                    // Plot layer for lines, translucent area wash, cursor, nodes & hit targets
                     Rectangle {
-                        x: mood-chart.plot-x;
-                        y: 0;
-                        width: mood-chart.plot-w;
-                        height: mood-chart.pad-top + mood-chart.plot-h + 10px;
-                        background: transparent;
-
-                        // Connecting colored line segments + soft area wash
-                        for mb[midx] in root.mood-bars : Rectangle {
-                            property <bool> has-seg: midx > 0 && mb.mood > 0 && root.mood-bars[midx - 1].mood > 0;
-                            property <int> prev-mood: midx > 0 ? root.mood-bars[midx - 1].mood : 0;
-                            property <float> x1: mood-chart.count <= 1 ? (mood-chart.vw / 2)
-                                : ((mood-chart.dot-pad + (mood-chart.plot-w - mood-chart.dot-pad * 2) * (midx - 1) / (mood-chart.count - 1)) / 1px);
-                            property <float> x2: mood-chart.count <= 1 ? (mood-chart.vw / 2)
-                                : ((mood-chart.dot-pad + (mood-chart.plot-w - mood-chart.dot-pad * 2) * midx / (mood-chart.count - 1)) / 1px);
-                            property <float> y1: (mood-chart.pad-top + mood-chart.plot-h * (4 - self.prev-mood) / 3) / 1px;
-                            property <float> y2: (mood-chart.pad-top + mood-chart.plot-h * (4 - mb.mood) / 3) / 1px;
-                            property <color> c1: self.prev-mood == 4 ? #22c55e
-                                : self.prev-mood == 3 ? #38bdf8
-                                : self.prev-mood == 2 ? #f59e0b
-                                : #ef4444;
-                            property <color> c2: mb.mood == 4 ? #22c55e
-                                : mb.mood == 3 ? #38bdf8
-                                : mb.mood == 2 ? #f59e0b
-                                : #ef4444;
-                            property <float> base-y: (mood-chart.pad-top + mood-chart.plot-h) / 1px;
-
+                        x: mf-chart.label-w; y: 0; width: mf-chart.plot-w; height: parent.height;
+                        for mb[mi] in root.mood-bars : Rectangle {
+                            property <bool> has-seg: mi > 0 && mb.mood > 0 && root.mood-bars[mi - 1].mood > 0;
+                            property <int> pm: mi > 0 ? root.mood-bars[mi - 1].mood : 0;
+                            property <float> x1: mf-chart.count <= 1 ? mf-chart.vw / 2 : ((mf-chart.dot-pad + (mf-chart.plot-w - mf-chart.dot-pad * 2) * (mi - 1) / (mf-chart.count - 1)) / 1px);
+                            property <float> x2: mf-chart.count <= 1 ? mf-chart.vw / 2 : ((mf-chart.dot-pad + (mf-chart.plot-w - mf-chart.dot-pad * 2) * mi / (mf-chart.count - 1)) / 1px);
+                            property <float> y1: (mf-chart.pad-top + mf-chart.plot-h * (4 - self.pm) / 3) / 1px;
+                            property <float> y2: (mf-chart.pad-top + mf-chart.plot-h * (4 - mb.mood) / 3) / 1px;
+                            property <color> c1: self.pm == 4 ? #22c55e : self.pm == 3 ? #38bdf8 : self.pm == 2 ? #f59e0b : #ef4444;
+                            property <color> c2: mb.mood == 4 ? #22c55e : mb.mood == 3 ? #38bdf8 : mb.mood == 2 ? #f59e0b : #ef4444;
                             visible: self.has-seg;
                             x: 0; y: 0; width: parent.width; height: parent.height;
-                            background: transparent;
-
                             Path {
                                 x: 0; y: 0; width: parent.width; height: parent.height;
-                                viewbox-x: 0; viewbox-y: 0;
-                                viewbox-width: Math.max(1, mood-chart.vw);
-                                viewbox-height: Math.max(1, mood-chart.vh);
-                                commands: "M " + parent.x1 + " " + parent.base-y + " L " + parent.x1 + " " + parent.y1 + " L " + parent.x2 + " " + parent.y2 + " L " + parent.x2 + " " + parent.base-y + " Z";
-                                fill: @linear-gradient(180deg, parent.c2.with-alpha(root.dark-mode ? 0.22 : 0.16) 0%, parent.c1.with-alpha(0.01) 100%);
-                                stroke: transparent;
-                            }
-
-                            Path {
-                                x: 0; y: 0; width: parent.width; height: parent.height;
-                                viewbox-x: 0; viewbox-y: 0;
-                                viewbox-width: Math.max(1, mood-chart.vw);
-                                viewbox-height: Math.max(1, mood-chart.vh);
+                                viewbox-x: 0; viewbox-y: 0; viewbox-width: Math.max(1, mf-chart.vw); viewbox-height: Math.max(1, mf-chart.vh);
                                 commands: "M " + parent.x1 + " " + parent.y1 + " L " + parent.x2 + " " + parent.y2;
                                 stroke: @linear-gradient(90deg, parent.c1 0%, parent.c2 100%);
-                                stroke-width: 2.8px;
-                                stroke-line-cap: round;
-                                stroke-line-join: round;
-                                fill: transparent;
+                                stroke-width: 2.6px; stroke-line-cap: round; fill: transparent;
                             }
                         }
 
-                        // Nodes, selected vertical cursor, X labels & tap targets
-                        for mb[midx] in root.mood-bars : Rectangle {
-                            property <bool> is-selected: root.selected-mood-idx == midx;
-                            property <bool> show-label: mood-chart.count <= 7
-                                || mb.is-today
-                                || self.is-selected
-                                || (midx == 0)
-                                || (midx == mood-chart.count - 1)
-                                || (Math.mod(midx, mood-chart.label-stride) == 0);
-                            property <length> cx: mood-chart.count <= 1
-                                ? (mood-chart.plot-w / 2)
-                                : (mood-chart.dot-pad + (mood-chart.plot-w - mood-chart.dot-pad * 2) * midx / (mood-chart.count - 1));
-                            property <length> cy: mb.mood == 0
-                                ? (mood-chart.pad-top + mood-chart.plot-h)
-                                : (mood-chart.pad-top + mood-chart.plot-h * (4 - mb.mood) / 3);
-                            property <color> node-col: mb.mood == 4 ? #22c55e
-                                : mb.mood == 3 ? #38bdf8
-                                : mb.mood == 2 ? #f59e0b
-                                : mb.mood == 1 ? #ef4444
-                                : (root.dark-mode ? #52525b : #a1a1aa);
-                            property <length> dot-size: self.is-selected ? 13px
-                                : mb.mood == 0 ? 5px
-                                : (mood-chart.count <= 7 ? 10px : (mood-chart.count <= 14 ? 8px : 6px));
-
-                            x: self.cx - 18px;
-                            y: 0;
-                            width: 36px;
-                            height: mood-chart.height;
-                            background: transparent;
-
-                            // Vertical subtle cursor line for selected day
-                            if self.is-selected : Rectangle {
-                                x: (parent.width - 2px) / 2;
-                                y: mood-chart.pad-top;
-                                width: 2px;
-                                height: mood-chart.plot-h;
-                                border-radius: 1px;
-                                background: parent.node-col.with-alpha(root.dark-mode ? 0.35 : 0.30);
-                            }
-
-                            // Outer glowing focus ring on selected day
-                            if self.is-selected : Rectangle {
-                                x: (parent.width - 22px) / 2;
-                                y: parent.cy - 11px;
-                                width: 22px;
-                                height: 22px;
-                                border-radius: 11px;
-                                background: parent.node-col.with-alpha(root.dark-mode ? 0.25 : 0.20);
-                            }
-
-                            // Node circle with crisp halo matching card surface
+                        for mb[mi] in root.mood-bars : Rectangle {
+                            property <length> cx: mf-chart.count <= 1 ? mf-chart.plot-w / 2 : (mf-chart.dot-pad + (mf-chart.plot-w - mf-chart.dot-pad * 2) * mi / (mf-chart.count - 1));
+                            property <length> cy: mb.mood == 0 ? (mf-chart.pad-top + mf-chart.plot-h) : (mf-chart.pad-top + mf-chart.plot-h * (4 - mb.mood) / 3);
+                            property <color> nc: mb.mood == 4 ? #22c55e : mb.mood == 3 ? #38bdf8 : mb.mood == 2 ? #f59e0b : mb.mood == 1 ? #ef4444 : Theme.text-muted;
+                            x: self.cx - 12px; y: 0; width: 24px; height: parent.height;
                             Rectangle {
-                                x: (parent.width - parent.dot-size) / 2;
-                                y: parent.cy - parent.dot-size / 2;
-                                width: parent.dot-size;
-                                height: parent.dot-size;
-                                border-radius: parent.dot-size / 2;
-                                background: parent.node-col;
-                                border-width: parent.is-selected ? 2px : (mb.mood == 0 ? 0px : 1.5px);
-                                border-color: parent.is-selected ? #ffffff : Theme.surface;
-                                opacity: mb.mood == 0 ? 0.5 : 1.0;
-
-                                animate width { duration: Theme.reduced ? 0ms : 160ms; }
-                                animate height { duration: Theme.reduced ? 0ms : 160ms; }
+                                x: 7px; y: parent.cy - 5px; width: 10px; height: 10px; border-radius: 5px;
+                                background: parent.nc; border-width: 1.5px; border-color: Theme.surface;
                             }
-
-                            // X-axis label
-                            if self.show-label : Text {
-                                x: -4px;
-                                y: mood-chart.pad-top + mood-chart.plot-h + 11px;
-                                width: parent.width + 8px;
-                                text: mb.label;
-                                color: parent.is-selected ? parent.node-col : (mb.is-today ? Theme.text-primary : Theme.text-muted);
-                                font-size: mood-chart.count <= 7 ? 10px : 9px;
-                                font-weight: (mb.is-today || parent.is-selected) ? 800 : 600;
-                                horizontal-alignment: center;
-                                overflow: elide;
+                            if mf-chart.count <= 7 : Text {
+                                x: -4px; y: mf-chart.pad-top + mf-chart.plot-h + 10px; width: 32px;
+                                text: mb.label; color: mb.is-today ? Theme.text-primary : Theme.text-muted;
+                                font-size: 9.5px; font-weight: mb.is-today ? 800 : 600; horizontal-alignment: center;
                             }
-
                             TouchArea {
-                                accessible-role: button;
-                                accessible-checked: root.selected-mood-idx == midx;
-                                accessible-label: mb.mood == 0
-                                    ? mb.date-str + " no mood logged"
-                                    : mb.date-str + " " + mb.mood-label + (mb.note != "" ? " " + mb.note : "");
-                                accessible-action-default => {
-                                    root.selected-mood-idx = midx;
-                                    root.selected-mood-label = mb.mood == 0
-                                        ? mb.date-str + "  ·  No mood logged"
-                                        : mb.date-str + "  ·  " + mb.mood-label + (mb.note != "" ? "  ·  " + mb.note : "");
-                                }
                                 clicked => {
-                                    root.selected-mood-idx = midx;
-                                    root.selected-mood-label = mb.mood == 0
-                                        ? mb.date-str + "  ·  No mood logged"
-                                        : mb.date-str + "  ·  " + mb.mood-label + (mb.note != "" ? "  ·  " + mb.note : "");
+                                    root.selected-mood-idx = mi;
+                                    root.selected-mood-label = mb.mood == 0 ? mb.date-str + " · No mood" : mb.date-str + " · " + mb.mood-label + (mb.note != "" ? " · " + mb.note : "");
                                 }
                             }
-                        }
-                    }
-                }
-
-                if root.selected-mood-label != "" : Rectangle {
-                    height: mood-pill-txt.preferred-height + 14px;
-                    border-radius: 10px;
-                    background: Theme.surface-muted;
-                    mood-pill-txt := HorizontalLayout {
-                        padding-left: 12px;
-                        padding-right: 12px;
-                        padding-top: 7px;
-                        padding-bottom: 7px;
-                        spacing: 8px;
-                        alignment: center;
-                        Rectangle {
-                            width: 8px;
-                            height: 8px;
-                            border-radius: 4px;
-                            y: (parent.height - self.height) / 2;
-                            background: root.selected-mood-idx >= 0 && root.selected-mood-idx < root.mood-bars.length
-                                ? (root.mood-bars[root.selected-mood-idx].mood == 4 ? #22c55e
-                                    : root.mood-bars[root.selected-mood-idx].mood == 3 ? #38bdf8
-                                    : root.mood-bars[root.selected-mood-idx].mood == 2 ? #f59e0b
-                                    : root.mood-bars[root.selected-mood-idx].mood == 1 ? #ef4444
-                                    : Theme.text-muted)
-                                : Theme.text-muted;
-                        }
-                        Text {
-                            text: root.selected-mood-label;
-                            color: Theme.text-secondary;
-                            font-size: 11px;
-                            font-weight: 600;
-                            vertical-alignment: center;
-                            wrap: word-wrap;
                         }
                     }
                 }
             }
         }
 
-        if root.section == 2 : Group {
+        // Weekly Review Sunset CTA Card
+        if root.section == 2 : Rectangle {
+            height: 70px;
+            border-radius: 20px;
+            background: Theme.accent-green.with-alpha(root.dark-mode ? 0.16 : 0.12);
+            border-width: 1px;
+            border-color: Theme.accent-green.with-alpha(0.55);
             HorizontalLayout {
-                height: 44px;
-                Text {
-                    horizontal-stretch: 1;
-                    text: "Patterns";
-                    font-size: Theme.large ? 18px : 16px;
-                    font-weight: 700;
-                    color: Theme.text-primary;
-                    vertical-alignment: center;
+                padding-left: 18px; padding-right: 16px;
+                alignment: space-between;
+                VerticalLayout {
+                    alignment: center; spacing: 2px;
+                    Text { text: "Weekly review"; color: Theme.text-primary; font-size: 14.5px; font-weight: 700; }
+                    Text { text: "Reflect on wins, friction & next focus"; color: Theme.dark-mode ? Theme.accent-green.brighter(20%) : Theme.accent-green.darker(35%); font-size: 10.5px; font-weight: 500; }
                 }
-                ChoiceChip {
-                    label: "Weekly review";
-                    dark-mode: root.dark-mode;
-                    clicked => { root.weekly-review(); }
+                Rectangle {
+                    width: 62px; height: 32px; y: 19px; border-radius: 16px;
+                    background: Theme.accent-green;
+                    Text { text: "Open"; color: root.dark-mode ? #0b1416 : #ffffff; font-size: 11px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
                 }
             }
-            VerticalLayout {
-                spacing: 7px;
-                for metric in root.insights : Rectangle {
-                    border-radius: 13px;
-                    background: Theme.surface-muted;
-                    height: metric-content.preferred-height;
-                    metric-content := VerticalLayout {
-                        padding: 10px;
-                        padding-left: 12px;
-                        padding-right: 12px;
-                        spacing: 3px;
-                        HorizontalLayout {
-                            spacing: 8px;
-                            Text {
-                                text: metric.label;
-                                color: Theme.text-secondary;
-                                font-size: Theme.large ? 13px : 12px;
-                                vertical-alignment: center;
-                                horizontal-stretch: 1;
-                                overflow: elide;
-                            }
-                            Text {
-                                text: metric.value;
-                                color: Theme.text-primary;
-                                font-size: Theme.large ? 17px : 15px;
-                                font-weight: 700;
-                                horizontal-alignment: right;
-                                max-width: parent.width * 0.55;
-                                wrap: word-wrap;
-                            }
-                        }
-                        Text {
-                            text: metric.detail;
-                            color: Theme.text-muted;
-                            font-size: 11px;
-                            wrap: word-wrap;
-                        }
+            TouchArea {
+                accessible-role: button;
+                accessible-label: "Open weekly review";
+                clicked => { root.weekly-review(); }
+            }
+        }
+
+        // Insights Rows
+        if root.section == 2 : VerticalLayout {
+            spacing: 10px;
+            for ins in root.insights : BentoCard {
+                VerticalLayout {
+                    padding: 14px; spacing: 3px;
+                    HorizontalLayout {
+                        spacing: 8px; alignment: space-between;
+                        Text { text: ins.label; color: Theme.text-primary; font-size: 12.5px; font-weight: 700; }
+                        Text { text: ins.value; color: Theme.accent-green; font-size: 12.5px; font-weight: 800; }
                     }
+                    Text { text: ins.detail; color: Theme.text-muted; font-size: 11px; wrap: word-wrap; }
                 }
             }
         }

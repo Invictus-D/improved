@@ -238,6 +238,167 @@ fn reflection_keyboard_water_and_navigation() {
     ])));
     ui.set_mood_counts(ModelRc::new(VecModel::from(vec![1, 1, 2, 3])));
     ui.set_mood_total(7);
+    if let Some(dir) = std::env::var_os("STATS_PREVIEW_DIR") {
+        ui.set_show_stats(true);
+        ui.set_show_settings(false);
+        ui.set_show_note_modal(false);
+        ui.set_nav_hidden(false);
+        ui.set_current_streak(12);
+        ui.set_total_checkins(184);
+        ui.set_period_rate(78);
+        ui.set_period_delta_label("+8% vs prev".into());
+        ui.set_period_delta_dir(1);
+        ui.set_period_summary_label("Best · Tue 100%".into());
+        ui.set_avg_mood_label("Avg · Good".into());
+        ui.set_calendar_month_label("December 2026".into());
+        ui.set_month_rate(81);
+        ui.set_selected_day_label("Fri, 18 Dec  ·  6/7 done".into());
+        ui.set_selected_cal_date("2026-12-18".into());
+        ui.set_weekly_bars(ModelRc::new(VecModel::from(
+            [
+                ("M", 72),
+                ("T", 100),
+                ("W", 62),
+                ("T", 78),
+                ("F", 86),
+                ("S", 68),
+                ("S", 82),
+            ]
+            .into_iter()
+            .enumerate()
+            .map(|(i, (label, percent))| DailyBarItem {
+                label: label.into(),
+                percent,
+                due_count: 8,
+                done_count: percent * 8 / 100,
+                level: if percent >= 80 { 3 } else { 2 },
+                is_today: i == 6,
+                ..Default::default()
+            })
+            .collect::<Vec<_>>(),
+        )));
+        ui.set_category_stats(ModelRc::new(VecModel::from(vec![
+            CategoryStatItem {
+                category: 0,
+                label: "Health".into(),
+                done_count: 7,
+                due_count: 8,
+                rate: 88,
+            },
+            CategoryStatItem {
+                category: 1,
+                label: "Study".into(),
+                done_count: 6,
+                due_count: 8,
+                rate: 74,
+            },
+            CategoryStatItem {
+                category: 3,
+                label: "Mind".into(),
+                done_count: 5,
+                due_count: 8,
+                rate: 62,
+            },
+        ])));
+        ui.set_mood_bars(ModelRc::new(VecModel::from(
+            [
+                ("M", 3),
+                ("T", 4),
+                ("W", 2),
+                ("T", 1),
+                ("F", 3),
+                ("S", 4),
+                ("S", 4),
+            ]
+            .into_iter()
+            .enumerate()
+            .map(|(i, (label, mood))| MoodBarItem {
+                label: label.into(),
+                mood,
+                percent: mood * 25,
+                is_today: i == 6,
+                ..Default::default()
+            })
+            .collect::<Vec<_>>(),
+        )));
+        let mut hm = Vec::new();
+        for i in 0..32 {
+            let day = i;
+            hm.push(HeatmapCell {
+                level: if day == 0 {
+                    0
+                } else if day == 9 {
+                    4
+                } else if day > 22 {
+                    0
+                } else if day % 5 == 0 {
+                    2
+                } else {
+                    3
+                },
+                day_num: if day == 0 {
+                    "".into()
+                } else {
+                    day.to_string().into()
+                },
+                date_str: if day == 0 {
+                    "".into()
+                } else {
+                    format!("2026-12-{day:02}").into()
+                },
+                in_month: day > 0 && day <= 31,
+                is_today: day == 22,
+                ..Default::default()
+            });
+        }
+        ui.set_heatmap(ModelRc::new(VecModel::from(hm)));
+        ui.set_cal_day_habits(ModelRc::new(VecModel::from(vec![
+            DayHabitDetail {
+                id: 1,
+                title: "Morning walk".into(),
+                completed: true,
+                status: "Done".into(),
+                ..Default::default()
+            },
+            DayHabitDetail {
+                id: 2,
+                title: "Read 30 minutes".into(),
+                completed: true,
+                status: "Done".into(),
+                ..Default::default()
+            },
+            DayHabitDetail {
+                id: 3,
+                title: "Evening stretch".into(),
+                completed: false,
+                status: "Missed".into(),
+                ..Default::default()
+            },
+        ])));
+        let snap = |name: &str, dark: bool| {
+            ui.set_manual_dark(dark);
+            render(800, 0);
+            time.set(time.get() + 400);
+            render(800, 0);
+            let mut frame = vec![slint::Rgb8Pixel::default(); 390 * 800];
+            ui.window().request_redraw();
+            adapter.draw_if_needed(|r| {
+                r.render(&mut frame, 390);
+            });
+            let mut bytes = b"P6\n390 800\n255\n".to_vec();
+            for p in &frame {
+                bytes.extend([p.r, p.g, p.b]);
+            }
+            std::fs::write(PathBuf::from(&dir).join(name), bytes).unwrap();
+        };
+        tap(75., 114.);
+        snap("stats-ui-overview-dark.ppm", true);
+        snap("stats-ui-overview-light.ppm", false);
+        tap(195., 114.);
+        snap("stats-ui-month-dark.ppm", true);
+        tap(315., 114.);
+        snap("stats-ui-trends-dark.ppm", true);
+    }
     if let Some(dir) = std::env::var_os("MOOD_PREVIEW_DIR") {
         let sample = [
             ("Mon", 3, "Good", "2026-12-14", ""),
