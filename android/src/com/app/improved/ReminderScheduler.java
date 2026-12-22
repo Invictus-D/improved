@@ -206,7 +206,13 @@ public class ReminderScheduler {
         AlarmManager am = (AlarmManager) ctx.getSystemService(Context.ALARM_SERVICE);
         if (am == null) return;
 
-        if (isWaterEnabled(ctx)) scheduleWater(ctx,am,prefs);
+        if (isWaterEnabled(ctx)) {
+            scheduleWater(ctx, am, prefs);
+        } else {
+            for (int i = 0; i < waterCount(prefs); i++) {
+                cancelByReqCode(ctx, am, 1000 + i);
+            }
+        }
         if (prefs.getBoolean("summary_enabled", false)) {
             int sumH = prefs.getInt("summary_hour", 21);
             scheduleDaily(
@@ -252,12 +258,13 @@ public class ReminderScheduler {
         // Persist so BootReceiver restores this exact alarm after restart
         SharedPreferences prefs = ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
         String old = prefs.getString(String.valueOf(habitId), null);
+        SharedPreferences.Editor editor = prefs.edit()
+            .putString(String.valueOf(habitId), h + "\t" + m + "\t" + cleanTitle);
         if (old != null && !old.equals(h + "\t" + m + "\t" + cleanTitle)) {
             cancelByReqCode(ctx, am, 5000 + habitId);
+            editor.remove("move_" + habitId);
         }
-        prefs.edit()
-            .putString(String.valueOf(habitId), h + "\t" + m + "\t" + cleanTitle)
-            .apply();
+        editor.apply();
 
         if (prefs.getBoolean("reminders_enabled", true)) {
             scheduleDaily(ctx, am, 5000 + habitId, cleanTitle, "Time for your habit check-in!", h, m, false);
@@ -270,6 +277,7 @@ public class ReminderScheduler {
         ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .edit()
             .remove(String.valueOf(habitId))
+            .remove("move_" + habitId)
             .apply();
 
         AlarmManager am = (AlarmManager) ctx.getSystemService(Context.ALARM_SERVICE);
@@ -297,19 +305,35 @@ public class ReminderScheduler {
                 if (!keep.contains(id)) cancelHabitReminder(ctx, id);
             } catch (NumberFormatException ignored) { }
         }
-        AlarmManager am=ctx.getSystemService(AlarmManager.class);
-        boolean changed=waterId!=prefs.getInt("water_id",0) || !waterTitle.equals(prefs.getString("water_title",""));
-        SharedPreferences.Editor edit=prefs.edit().putInt("water_id",waterId)
-                .putString("water_title",waterTitle).putInt("water_count",times.size());
-        for (int i=0;i<waterCount(prefs);i++) {
-            if (am!=null && (changed || i>=times.size() || times.get(i)!=waterMinute(prefs,i))) {
-                cancelByReqCode(ctx,am,1000+i);
-            }
-            if (i>=times.size()) edit.remove("water_slot_"+i);
+        AlarmManager am = ctx.getSystemService(AlarmManager.class);
+        String safeWaterTitle = waterTitle == null ? "" : waterTitle;
+        int prevWaterId = prefs.getInt("water_id", 0);
+        boolean changed = waterId != prevWaterId || !safeWaterTitle.equals(prefs.getString("water_title", ""));
+        boolean timesChanged = times.size() != waterCount(prefs);
+        for (int i = 0; !timesChanged && i < times.size(); i++) {
+            if (times.get(i) != waterMinute(prefs, i)) timesChanged = true;
         }
-        for (int i=0;i<times.size();i++) edit.putInt("water_slot_"+i,times.get(i));
+        SharedPreferences.Editor edit = prefs.edit().putInt("water_id", waterId)
+                .putString("water_title", safeWaterTitle).putInt("water_count", times.size());
+        if (changed || timesChanged) {
+            if (prevWaterId > 0) edit.remove("move_" + prevWaterId);
+            if (waterId > 0) edit.remove("move_" + waterId);
+        }
+        for (int i = 0; i < waterCount(prefs); i++) {
+            if (am != null && (changed || i >= times.size() || times.get(i) != waterMinute(prefs, i))) {
+                cancelByReqCode(ctx, am, 1000 + i);
+            }
+            if (i >= times.size()) edit.remove("water_slot_" + i);
+        }
+        for (int i = 0; i < times.size(); i++) edit.putInt("water_slot_" + i, times.get(i));
         edit.apply();
-        if (am!=null) scheduleWater(ctx,am,prefs);
+        if (am != null) {
+            if (isWaterEnabled(ctx)) {
+                scheduleWater(ctx, am, prefs);
+            } else {
+                for (int i = 0; i < times.size(); i++) cancelByReqCode(ctx, am, 1000 + i);
+            }
+        }
     }
 
     // A move belongs to one reminder slot on one local calendar date.

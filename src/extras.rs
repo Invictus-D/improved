@@ -38,17 +38,17 @@ pub(super) fn field_date(raw: &str) -> Option<i64> {
 }
 
 pub(super) fn read_fields(w: &MainWindow, primary: &str) -> Option<Details> {
-    let times =
-        parse_times(&w.get_more_times()).filter(|times| !times.iter().any(|t| t == primary));
-    if times.is_none() {
+    let Some(times) =
+        parse_times(&w.get_more_times()).filter(|times| !times.iter().any(|t| t == primary))
+    else {
         w.set_field_error("Use up to two distinct times, e.g. 12:00, 18:30".into());
         return None;
-    }
+    };
     w.set_field_error("".into());
     Some(Details {
         unit: w.get_goal_unit().trim().chars().take(24).collect(),
         description: w.get_habit_description().trim().to_string(),
-        reminders: times?,
+        reminders: times,
         ..Details::default()
     })
 }
@@ -122,8 +122,15 @@ pub(super) fn connect(window: &MainWindow, state: &Rc<RefCell<AppState>>) {
             "dark" | "light" | "system" => o.system = key == "system",
             "manual" | "time" | "group" => o.manual = key == "manual",
             "collapse" => o.collapse = !o.collapse,
-            s if s.starts_with("accent") => {
-                o.accent = s[6..].parse::<i32>().unwrap_or(0).clamp(0, 5)
+            "accent0" | "accent1" | "accent2" | "accent3" | "accent4" | "accent5" => {
+                if let Some(idx) = key
+                    .strip_prefix("accent")
+                    .and_then(|s| s.parse::<i32>().ok())
+                {
+                    o.accent = idx.clamp(0, 5);
+                } else {
+                    return;
+                }
             }
             _ => return,
         }
@@ -139,7 +146,13 @@ pub(super) fn connect(window: &MainWindow, state: &Rc<RefCell<AppState>>) {
     window.on_habit_status(move |id, status| {
         let Some(w) = weak.upgrade() else { return };
         let mut st = data.borrow_mut();
+        let prev_restore = st.restore;
         let _tx = begin_change(&mut st);
+        if st.restore != prev_restore {
+            w.set_show_edit(false);
+            sync_ui(&w, &mut st);
+            return;
+        }
         if let Some(h) = st.habits.iter_mut().find(|h| h.id == id) {
             h.details
                 .status
@@ -160,12 +173,21 @@ pub(super) fn connect(window: &MainWindow, state: &Rc<RefCell<AppState>>) {
         if delta == 0 {
             return;
         }
-        let mut st = data.borrow_mut();
-        let _tx = begin_change(&mut st);
         use slint::Model;
         let mut ids: Vec<_> = w.get_habits().iter().map(|item| item.id).collect();
+        let mut st = data.borrow_mut();
+        let prev_restore = st.restore;
+        let _tx = begin_change(&mut st);
+        if st.restore != prev_restore {
+            sync_ui(&w, &mut st);
+            return;
+        }
         if let Some(pos) = ids.iter().position(|i| *i == id) {
-            let to = (pos as i32 + delta).clamp(0, ids.len() as i32 - 1) as usize;
+            let max_idx = ids.len().saturating_sub(1) as i32;
+            let to = (pos as i32).saturating_add(delta).clamp(0, max_idx) as usize;
+            if to == pos {
+                return;
+            }
             let visible: BTreeSet<_> = ids.iter().copied().collect();
             ids.remove(pos);
             ids.insert(to, id);
@@ -174,7 +196,7 @@ pub(super) fn connect(window: &MainWindow, state: &Rc<RefCell<AppState>>) {
                 .iter()
                 .filter(|h| !visible.contains(&h.id))
                 .collect();
-            remaining.sort_by_key(|h| h.sort_order);
+            remaining.sort_by_key(|h| (h.sort_order, h.id));
             ids.extend(remaining.iter().map(|h| h.id));
             let order: BTreeMap<_, _> = ids
                 .iter()
@@ -224,8 +246,9 @@ pub(super) fn connect(window: &MainWindow, state: &Rc<RefCell<AppState>>) {
         if d == 0 {
             return;
         }
-        let draft = (mood, text.to_string());
-        if st.daily_notes.get(&d) == Some(&draft) || (mood == 0 && text.is_empty()) {
+        let clean = text.trim().to_string();
+        let draft = (mood.clamp(0, 4), clean);
+        if st.daily_notes.get(&d) == Some(&draft) || (draft.0 == 0 && draft.1.is_empty()) {
             if st.extra.options.drafts.remove(&d).is_none() {
                 return;
             }
@@ -243,41 +266,44 @@ pub(super) fn connect(window: &MainWindow, state: &Rc<RefCell<AppState>>) {
     let weak = window.as_weak();
     let data = state.clone();
     window.on_undo_note(move || {
+        let Some(w) = weak.upgrade() else { return };
         let mut st = data.borrow_mut();
         let _tx = begin_change(&mut st);
         if let Some((d, n, pinned)) = st.note_undo.take() {
             if pinned {
                 st.extra.options.pins.insert(d);
             }
-            if let Some(w) = weak.upgrade() {
-                if st.note_edit_day == d {
-                    w.set_edit_mood(n.0);
-                    w.set_edit_note_text(n.1.as_str().into());
-                }
-                st.daily_notes.insert(d, n);
-                st.stats_dirty = true;
-                save_and_stamp(&mut st);
-                sync_ui(&w, &mut st);
+            st.extra.options.drafts.remove(&d);
+            if st.note_edit_day == d {
+                w.set_edit_mood(n.0);
+                w.set_edit_note_text(n.1.as_str().into());
             }
+            st.daily_notes.insert(d, n);
+            st.stats_dirty = true;
+            save_and_stamp(&mut st);
+            sync_ui(&w, &mut st);
         }
     });
     let weak = window.as_weak();
     let data = state.clone();
     window.on_use_range(move |from, to| {
         let Some(w) = weak.upgrade() else { return };
-        let range = field_date(&from)
-            .zip(field_date(&to))
+        let mut st = data.borrow_mut();
+        let _transaction = begin_change(&mut st);
+        let from_trimmed = from.trim();
+        let to_trimmed = to.trim();
+        let range = field_date(from_trimmed)
+            .zip(field_date(to_trimmed))
             .filter(|(a, b)| a <= b && *b <= today_epoch_day());
         if range.is_none() {
             w.set_range_message("Use YYYY-MM-DD, ending today or earlier.".into());
             return;
         }
-        let mut st = data.borrow_mut();
         st.range = range;
         st.graph_days = -1;
         st.stats_dirty = true;
-        w.set_range_message(format!("{from} – {to}").into());
-        sync_ui(&w, &mut st)
+        w.set_range_message(format!("{from_trimmed} – {to_trimmed}").into());
+        sync_ui(&w, &mut st);
     });
 }
 
@@ -287,11 +313,11 @@ pub(super) fn range_report(habits: &[Habit], start: i64, end: i64) -> String {
         format_epoch_day(start),
         format_epoch_day(end)
     );
-    for h in habits
-        .iter()
-        .filter(|h| (start..=end).any(|day| h.is_due_on(day)))
-    {
-        text.push_str(&format!("\n{} · {}%", h.title, h.rate(start, end)));
+    for h in habits {
+        let (done, due) = h.rate_counts(start, end);
+        if due > 0 {
+            text.push_str(&format!("\n{} · {}%", h.title, calc_percent(done, due)));
+        }
     }
     text
 }

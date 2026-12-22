@@ -79,9 +79,17 @@ pub(super) fn sanitize_custom_time(raw: &str) -> String {
         return String::new();
     }
     if let Some((hh, mm)) = trimmed.split_once(':') {
-        if let (Ok(h), Ok(m)) = (hh.trim().parse::<i32>(), mm.trim().parse::<i32>()) {
-            if (0..=23).contains(&h) && (0..=59).contains(&m) {
-                return format!("{h:02}:{m:02}");
+        let hh = hh.trim();
+        let mm = mm.trim();
+        if !hh.is_empty()
+            && !mm.is_empty()
+            && hh.bytes().all(|b| b.is_ascii_digit())
+            && mm.bytes().all(|b| b.is_ascii_digit())
+        {
+            if let (Ok(h), Ok(m)) = (hh.parse::<i32>(), mm.parse::<i32>()) {
+                if (0..=23).contains(&h) && (0..=59).contains(&m) {
+                    return format!("{h:02}:{m:02}");
+                }
             }
         }
     }
@@ -181,5 +189,20 @@ pub(super) fn day_initial(days: i64) -> &'static str {
         4 => "T",
         5 => "F",
         _ => "S",
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sanitize_custom_time_rejects_signs_and_invalid_values() {
+        assert_eq!(sanitize_custom_time("7:5"), "07:05");
+        assert_eq!(sanitize_custom_time("07:05"), "07:05");
+        assert_eq!(sanitize_custom_time("+7:+5"), "");
+        assert_eq!(sanitize_custom_time("-1:00"), "");
+        assert_eq!(sanitize_custom_time("24:00"), "");
+        assert_eq!(sanitize_custom_time("12:60"), "");
     }
 }

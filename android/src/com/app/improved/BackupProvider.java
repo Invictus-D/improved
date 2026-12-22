@@ -19,7 +19,9 @@ public final class BackupProvider extends ContentProvider {
         if (uri.getPath() == null || !uri.getPath().matches("/share-[a-f0-9-]+\\.tsv")) {
             throw new IllegalArgumentException("Invalid backup URI");
         }
-        return new File(getContext().getCacheDir(), uri.getLastPathSegment());
+        android.content.Context context = getContext();
+        if (context == null) throw new IllegalStateException("Provider context unavailable");
+        return new File(context.getCacheDir(), uri.getLastPathSegment());
     }
 
     public ParcelFileDescriptor openFile(Uri uri, String mode) throws FileNotFoundException {

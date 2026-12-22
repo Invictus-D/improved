@@ -26,12 +26,9 @@ impl Habit {
     }
     pub(super) fn period_done(&self, d: i64, through: i64) -> i32 {
         let (first, last, _) = self.period(d);
+        let freq = self.at(d).freq;
         (first..=last.min(through))
-            .filter(|&x| {
-                self.at(x).freq == self.at(d).freq
-                    && self.is_due_on(x)
-                    && self.is_completed_today(x)
-            })
+            .filter(|&x| self.at(x).freq == freq && self.is_due_on(x) && self.is_completed_today(x))
             .count() as i32
     }
     pub(super) fn count_on(&self, day: i64) -> i32 {
@@ -71,6 +68,9 @@ impl Habit {
             && !self.is_skipped_on(d)
             && match rule.freq {
                 4 => {
+                    if rule.mask == 0 {
+                        return false;
+                    }
                     let anchor = self
                         .rules
                         .range(..=d)
@@ -94,27 +94,36 @@ impl Habit {
             .filter(|&x| self.at(x).freq == 2 && self.is_due_on(x) && self.is_completed_today(x))
             .count() as i32
     }
-    pub(super) fn rate(&self, start: i64, end: i64) -> i32 {
+    pub(super) fn rate_counts(&self, start: i64, end: i64) -> (i32, i32) {
+        if start > end {
+            return (0, 0);
+        }
         let (mut done, mut due) = (0, 0);
-        let mut weeks = BTreeMap::new();
+        let mut weeks: BTreeMap<(i64, i64), (i32, i32, i32)> = BTreeMap::new();
         for d in start.max(self.created)..=end {
             if !self.is_due_on(d) {
                 continue;
             }
             let completed = i32::from(self.is_completed_today(d));
             if matches!(self.at(d).freq, 2 | 5) {
-                let entry = weeks.entry(self.period(d)).or_insert((0, 0));
+                let (first, last, quota) = self.period(d);
+                let entry = weeks.entry((first, last)).or_insert((0, 0, quota));
                 entry.0 += completed;
                 entry.1 += 1;
+                entry.2 = quota;
             } else {
                 done += completed;
-                due += 1
+                due += 1;
             }
         }
-        for ((_, _, quota), (c, n)) in weeks {
+        for (_, (c, n, quota)) in weeks {
             done += c.min(quota);
-            due += n.min(quota)
+            due += n.min(quota);
         }
+        (done, due)
+    }
+    pub(super) fn rate(&self, start: i64, end: i64) -> i32 {
+        let (done, due) = self.rate_counts(start, end);
         calc_percent(done, due)
     }
     // A freeze belongs to the first missed due day of a month, even after a streak resets.

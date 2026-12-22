@@ -8,6 +8,7 @@ export component Field inherits Rectangle {
     in-out property <string> value;
     callback edited();
     callback accepted();
+    callback focus-changed(bool);
     height: 42px;
     border-radius: 12px;
     background: Theme.surface-muted;
@@ -28,6 +29,7 @@ export component Field inherits Rectangle {
         color: Theme.text-primary; text <=> root.value;
         edited => { root.edited(); }
         accepted => { self.clear-focus(); root.accepted(); }
+        changed has-focus => { root.focus-changed(self.has-focus); }
     }
 }
 

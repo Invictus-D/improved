@@ -122,6 +122,14 @@ export global Theme {
             : root.text-muted;
     }
 
+    public pure function mood-text-color(mood: int) -> color {
+        return mood == 1 ? (root.dark-mode ? #f87171 : #b91c1c)
+            : mood == 2 ? (root.dark-mode ? #fbbf24 : #b45309)
+            : mood == 3 ? (root.dark-mode ? #38bdf8 : #0369a1)
+            : mood == 4 ? (root.dark-mode ? #4ade80 : #15803d)
+            : root.text-muted;
+    }
+
     public pure function mood-tint(mood: int) -> color {
         return mood == 0
             ? (root.dark-mode ? #1e1e26 : #f4f4f5)
@@ -206,7 +214,7 @@ export struct WeekDayItem {
 }
 
 export struct HeatmapCell {
-    level: int, // 0=future/neutral, 1=red (<50% incl 0%), 2=orange (50-99%), 3=green (100%)
+    level: int, // 0=no data/future/pending today, 1=<50%, 2=50-79%, 3=80%+, 4=missed past day (0%)
     day-num: string,
     date-str: string,
     done-count: int,
@@ -221,7 +229,7 @@ export struct DailyBarItem {
     done-count: int,
     due-count: int,
     percent: int,  // 0..=100
-    level: int,    // 0=none, 1=red, 2=orange, 3=green
+    level: int,    // 0=none/pending today, 1=<50%, 2=50-79%, 3=80%+, 4=missed past day
     is-today: bool,
 }
 
@@ -242,6 +250,15 @@ export struct HabitStatItem {
     icon-id: int,
     rate: int,
     streak: int,
+    ratio-label: string,
+}
+
+export struct CategoryStatItem {
+    category: int,
+    label: string,
+    done-count: int,
+    due-count: int,
+    rate: int,
 }
 
 export struct HabitInfoDay {

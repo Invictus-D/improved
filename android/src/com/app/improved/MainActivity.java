@@ -72,6 +72,9 @@ public class MainActivity extends NativeActivity {
         getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
         curtain = new android.app.Dialog(this, android.R.style.Theme_Material_NoActionBar_Fullscreen);
         curtain.setCancelable(false);
+        if (curtain.getWindow() != null) {
+            curtain.getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
+        }
         curtain.setContentView(new android.widget.FrameLayout(this));
         curtain.show();
     }
@@ -82,6 +85,14 @@ public class MainActivity extends NativeActivity {
     @Override protected void onResume() {
         super.onResume();
         if (!locked(this) || authenticating) return;
+        android.app.KeyguardManager km = getSystemService(android.app.KeyguardManager.class);
+        if (km != null && !km.isDeviceSecure()) {
+            getSharedPreferences("device", 0).edit().putBoolean("lock", false).apply();
+            getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
+            unlock(true);
+            Toast.makeText(this, "Screen lock removed; app lock was disabled.", Toast.LENGTH_LONG).show();
+            return;
+        }
         cover();
         authenticating = true;
         try {
@@ -96,8 +107,12 @@ public class MainActivity extends NativeActivity {
                             @Override public void onAuthenticationError(int code, CharSequence message) { unlock(false); }
                         });
             } else {
-                startActivityForResult(getSystemService(android.app.KeyguardManager.class)
-                    .createConfirmDeviceCredentialIntent("Unlock Improved",null),UNLOCK);
+                Intent confirm = km == null ? null : km.createConfirmDeviceCredentialIntent("Unlock Improved", null);
+                if (confirm == null) {
+                    unlock(false);
+                    return;
+                }
+                startActivityForResult(confirm, UNLOCK);
             }
         } catch (RuntimeException unavailable) { unlock(false); }
     }
@@ -166,7 +181,8 @@ public class MainActivity extends NativeActivity {
     public void requestNotificationPermissionDelayed() {
         if (Build.VERSION.SDK_INT >= 33 && ReminderScheduler.isRemindersEnabled(this)) {
             new Handler(Looper.getMainLooper()).postDelayed(() -> {
-                if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
+                if (!isFinishing() && !isDestroyed()
+                        && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
                         != PackageManager.PERMISSION_GRANTED) {
                     requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 42);
                 }
@@ -259,7 +275,9 @@ public class MainActivity extends NativeActivity {
             if (keep > 0 && i >= keep) {
                 try {
                     if ("file".equals(entry.getScheme())) {
-                        File old = new File(entry.getPath());
+                        String path = entry.getPath();
+                        if (path == null) continue;
+                        File old = new File(path);
                         if (old.exists() && !old.delete()) throw new java.io.IOException();
                     } else getContentResolver().delete(entry, null, null);
                     continue;
@@ -352,15 +370,25 @@ public class MainActivity extends NativeActivity {
                 }
                 runOnUiThread(() -> {
                     if (isFinishing() || isDestroyed()) { finishImport(candidate); return; }
-                    new AlertDialog.Builder(this).setTitle("Replace current data?")
+                    java.util.concurrent.atomic.AtomicBoolean startedRestore =
+                            new java.util.concurrent.atomic.AtomicBoolean(false);
+                    AlertDialog dialog = new AlertDialog.Builder(this).setTitle("Replace current data?")
                         .setMessage("Restore " + (preview - 1) + " habits and replace all current history, notes and settings?")
                         .setNegativeButton("Cancel", (d, i) -> finishImport(candidate))
                         .setOnCancelListener(d -> finishImport(candidate))
-                        .setPositiveButton("Restore", (d, i) -> new Thread(() -> {
-                            int result = HabitStore.run(this, HabitStore.RESTORE, 0);
-                            finishImport(candidate);
-                            message(result == 0 ? "Restore failed" : "Backup restored");
-                        }, "restore").start()).show();
+                        .setPositiveButton("Restore", (d, i) -> {
+                            startedRestore.set(true);
+                            new Thread(() -> {
+                                int result = HabitStore.run(this, HabitStore.RESTORE, 0);
+                                finishImport(candidate);
+                                if (result > 0) HabitWidget.refresh(getApplicationContext());
+                                message(result == 0 ? "Restore failed" : "Backup restored");
+                            }, "restore").start();
+                        }).create();
+                    dialog.setOnDismissListener(d -> {
+                        if (!startedRestore.get()) finishImport(candidate);
+                    });
+                    dialog.show();
                 });
             }
         }, "document-io").start();

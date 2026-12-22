@@ -314,6 +314,8 @@ fn reload_if_modified_externally(st: &mut AppState) {
     if st.restore != imported() {
         st.last_deleted.clear();
         st.selected_cal_day = 0;
+        st.range = None;
+        st.graph_days = 7;
         st.note_edit_day = 0;
         st.dark_mode = dark;
         (
@@ -348,10 +350,9 @@ fn begin_change(st: &mut AppState) -> std::sync::MutexGuard<'static, ()> {
     let lock = writer();
     st.unsaved |= pending_error();
     #[cfg(target_os = "android")]
-    LOCAL_TZ_OFFSET_SECS.store(
-        get_android_utc_offset_secs(st.android_app.as_ref()),
-        Ordering::Relaxed,
-    );
+    if let Some(offset) = get_android_utc_offset_secs(st.android_app.as_ref()) {
+        LOCAL_TZ_OFFSET_SECS.store(offset, Ordering::Relaxed);
+    }
     reload_if_modified_externally(st);
     roll_day_if_needed(st);
     lock
@@ -628,15 +629,20 @@ fn trigger_haptic(app: Option<&slint::android::AndroidApp>) {
     let vm = unsafe { jni::JavaVM::from_raw(vm_ptr) };
     let _ = vm.attach_current_thread(|env| -> jni::errors::Result<()> {
         env.with_local_frame(4, |env| -> jni::errors::Result<()> {
-            // `activity_as_ptr()` is a borrowed global ref owned by android-activity; forget prevents DeleteLocalRef.
-            let activity = unsafe { jni::objects::JObject::from_raw(env, act_ptr) };
-            let _ = env.call_method(
-                &activity,
-                jni::jni_str!("vibrateTick"),
-                jni::jni_sig!("()V"),
-                &[],
-            );
-            std::mem::forget(activity);
+            let activity = std::mem::ManuallyDrop::new(unsafe {
+                jni::objects::JObject::from_raw(env, act_ptr)
+            });
+            if env
+                .call_method(
+                    &*activity,
+                    jni::jni_str!("vibrateTick"),
+                    jni::jni_sig!("()V"),
+                    &[],
+                )
+                .is_err()
+            {
+                clear_jni_exception(env);
+            }
             Ok(())
         })
     });
@@ -662,12 +668,14 @@ fn sync_habit_alarm(app: Option<&slint::android::AndroidApp>, id: i32, title: &s
     let _ = vm.attach_current_thread(|env| -> jni::errors::Result<()> {
         // Explicit local frame ensures any transient JNI refs are released immediately.
         env.with_local_frame(8, |env| -> jni::errors::Result<()> {
-            // `activity_as_ptr()` is a borrowed global ref owned by android-activity; forget prevents DeleteLocalRef.
-            let activity = unsafe { jni::objects::JObject::from_raw(env, act_ptr) };
-            if let Some((h, m)) = parsed_time {
+            // `activity_as_ptr()` is a borrowed global ref owned by android-activity; ManuallyDrop prevents DeleteLocalRef.
+            let activity = std::mem::ManuallyDrop::new(unsafe {
+                jni::objects::JObject::from_raw(env, act_ptr)
+            });
+            let res = if let Some((h, m)) = parsed_time {
                 let jtitle = env.new_string(title)?;
-                let _ = env.call_method(
-                    &activity,
+                env.call_method(
+                    &*activity,
                     jni::jni_str!("scheduleHabit"),
                     jni::jni_sig!("(ILjava/lang/String;II)V"),
                     &[
@@ -676,16 +684,18 @@ fn sync_habit_alarm(app: Option<&slint::android::AndroidApp>, id: i32, title: &s
                         jni::objects::JValue::Int(h),
                         jni::objects::JValue::Int(m),
                     ],
-                );
+                )
             } else {
-                let _ = env.call_method(
-                    &activity,
+                env.call_method(
+                    &*activity,
                     jni::jni_str!("cancelHabit"),
                     jni::jni_sig!("(I)V"),
                     &[jni::objects::JValue::Int(id)],
-                );
+                )
+            };
+            if res.is_err() {
+                clear_jni_exception(env);
             }
-            std::mem::forget(activity);
             Ok(())
         })
     });
@@ -853,7 +863,11 @@ fn sync_timeline(window: &MainWindow, state: &mut AppState) {
                     } else if h.at(sel_day).freq == 2 {
                         format!("{}/3 this week", h.weekly_done(sel_day, sel_day).min(3)).into()
                     } else {
-                        FREQS[h.at(sel_day).freq as usize].into()
+                        FREQS
+                            .get(h.at(sel_day).freq as usize)
+                            .copied()
+                            .unwrap_or("DAILY")
+                            .into()
                     },
                     d0: h.is_completed_today(today - 6),
                     d1: h.is_completed_today(today - 5),
@@ -1122,8 +1136,9 @@ fn android_main(app: slint::android::AndroidApp) {
     slint::android::init(app).expect("Failed to initialize Slint Android backend");
 
     let window = MainWindow::new().expect("Failed to create MainWindow");
-    let tz_offset = get_android_utc_offset_secs(Some(&app_handle));
-    LOCAL_TZ_OFFSET_SECS.store(tz_offset, Ordering::Relaxed);
+    if let Some(tz_offset) = get_android_utc_offset_secs(Some(&app_handle)) {
+        LOCAL_TZ_OFFSET_SECS.store(tz_offset, Ordering::Relaxed);
+    }
     let today = today_epoch_day();
     let startup_lock = writer();
     let (snapshot, blocked) = startup_snapshot(save_path.as_deref(), today);
@@ -1253,8 +1268,10 @@ fn android_main(app: slint::android::AndroidApp) {
             {
                 return;
             }
-            let offset = get_android_utc_offset_secs(st.android_app.as_ref());
-            let changed = LOCAL_TZ_OFFSET_SECS.swap(offset, Ordering::Relaxed) != offset;
+            let offset_opt = get_android_utc_offset_secs(st.android_app.as_ref());
+            let changed = offset_opt.is_some_and(|offset| {
+                LOCAL_TZ_OFFSET_SECS.swap(offset, Ordering::Relaxed) != offset
+            });
             let now = local_minutes();
             if w.get_settings_page() == 4 {
                 let label = get_android_last_backup(st.android_app.as_ref());
@@ -1275,8 +1292,9 @@ fn android_main(app: slint::android::AndroidApp) {
                 }
                 return;
             }
-            let restored = st.restore != imported();
+            let prev_restore = st.restore;
             let _lock = begin_change(&mut st);
+            let restored = prev_restore != st.restore;
             if changed {
                 call_void_method(st.android_app.as_ref(), "refreshAlarms")
             }
@@ -1287,6 +1305,7 @@ fn android_main(app: slint::android::AndroidApp) {
                 w.set_show_habit_info(false);
                 w.set_habit_tool(0);
                 w.set_show_water_serving(false);
+                w.set_range_message("".into());
             }
             minute = now;
             sync_ui(&w, &mut st);
@@ -1300,18 +1319,19 @@ fn android_main(app: slint::android::AndroidApp) {
         let state = Rc::clone(&state);
         let weak = window.as_weak();
         window.on_finish_onboarding(move || {
-            {
+            let Some(w) = weak.upgrade() else { return };
+            let ok = {
                 let mut st = state.borrow_mut();
                 let _transaction = begin_change(&mut st);
                 st.onboarding_done = true;
                 let app_ref = st.android_app.clone();
-                save_and_stamp(&mut st);
+                let saved = save_and_stamp(&mut st);
                 call_void_method(app_ref.as_ref(), "requestNotificationPermissionDelayed");
-            }
-            if let Some(w) = weak.upgrade() {
-                w.set_is_first_launch(false);
-                w.set_show_welcome(false);
-            }
+                saved
+            };
+            w.set_save_error(!ok);
+            w.set_is_first_launch(false);
+            w.set_show_welcome(false);
         });
     }
 
@@ -1341,8 +1361,9 @@ fn android_main(app: slint::android::AndroidApp) {
                 st.reminders_enabled = !st.reminders_enabled;
                 let en = st.reminders_enabled;
                 let app_ref = st.android_app.clone();
-                set_android_reminder_flag(app_ref.as_ref(), "setRemindersEnabled", en);
-                save_and_stamp(&mut st);
+                if save_and_stamp(&mut st) {
+                    set_android_reminder_flag(app_ref.as_ref(), "setRemindersEnabled", en);
+                }
             }
             if let Some(w) = weak.upgrade() {
                 sync_ui(&w, &mut state.borrow_mut());
@@ -1359,8 +1380,9 @@ fn android_main(app: slint::android::AndroidApp) {
                 st.water_reminders_enabled = !st.water_reminders_enabled;
                 let en = st.water_reminders_enabled;
                 let app_ref = st.android_app.clone();
-                set_android_reminder_flag(app_ref.as_ref(), "setWaterRemindersEnabled", en);
-                save_and_stamp(&mut st);
+                if save_and_stamp(&mut st) {
+                    set_android_reminder_flag(app_ref.as_ref(), "setWaterRemindersEnabled", en);
+                }
             }
             if let Some(w) = weak.upgrade() {
                 sync_ui(&w, &mut state.borrow_mut());
@@ -1404,19 +1426,23 @@ fn android_main(app: slint::android::AndroidApp) {
                 st.note_undo = None;
                 st.extra.options.drafts.clear();
                 st.extra.options.pins.clear();
-                if let Some(path) = st.save_path.as_deref() {
-                    let _ = fs::remove_file(path.with_extension("previous"));
-                }
                 st.selected_cal_day = 0;
+                st.note_edit_day = 0;
+                st.range = None;
+                st.graph_days = 7;
                 st.last_deleted.clear();
                 st.toast_timer = None;
                 st.stats_dirty = true;
                 if save_and_stamp(&mut st) {
+                    if let Some(path) = st.save_path.as_deref() {
+                        let _ = fs::remove_file(path.with_extension("previous"));
+                    }
                     reconcile(&st, &st.habits);
                 }
             }
             if let Some(w) = weak.upgrade() {
                 w.set_show_undo(false);
+                w.set_range_message("".into());
                 sync_ui(&w, &mut state.borrow_mut());
             }
         });
@@ -1429,6 +1455,7 @@ fn android_main(app: slint::android::AndroidApp) {
         window.on_set_search_query(move |q| {
             state.borrow_mut().search_query = q.to_string();
             if let Some(w) = weak.upgrade() {
+                w.set_nav_hidden(false);
                 sync_timeline(&w, &mut state.borrow_mut());
             }
         });
@@ -1438,7 +1465,8 @@ fn android_main(app: slint::android::AndroidApp) {
     {
         let state = Rc::clone(&state);
         window.on_share_stats(move || {
-            let st = state.borrow();
+            let mut st = state.borrow_mut();
+            let _transaction = begin_change(&mut st);
             let (start, end) = stats::report_range(&st, today_epoch_day());
             let report = range_report(&st.habits, start, end);
             share_stats_text(st.android_app.as_ref(), &report);
@@ -1483,17 +1511,22 @@ fn android_main(app: slint::android::AndroidApp) {
                 st.note_undo = None;
                 st.extra.options.drafts.clear();
                 st.extra.options.pins.clear();
-                if let Some(path) = st.save_path.as_deref() {
-                    let _ = fs::remove_file(path.with_extension("previous"));
-                }
                 st.selected_cal_day = 0;
+                st.note_edit_day = 0;
+                st.range = None;
+                st.graph_days = 7;
                 st.stats_dirty = true;
-                save_and_stamp(&mut st);
+                if save_and_stamp(&mut st) {
+                    if let Some(path) = st.save_path.as_deref() {
+                        let _ = fs::remove_file(path.with_extension("previous"));
+                    }
+                }
                 if st.haptics_enabled {
                     trigger_haptic(st.android_app.as_ref());
                 }
             }
             if let Some(w) = weak.upgrade() {
+                w.set_range_message("".into());
                 sync_ui(&w, &mut state.borrow_mut());
             }
         });
@@ -1563,27 +1596,24 @@ fn android_main(app: slint::android::AndroidApp) {
         let state = Rc::clone(&state);
         let weak = window.as_weak();
         window.on_select_calendar_date(move |date_str| {
-            if let Some(target) = parse_epoch_day(&date_str) {
-                let today = today_epoch_day();
-                if target <= today {
-                    let mut st = state.borrow_mut();
-                    let _transaction = begin_change(&mut st);
-                    st.selected_cal_day = target;
-                    st.stats_dirty = true;
-                    if let Some(w) = weak.upgrade() {
-                        sync_ui(&w, &mut st);
-                    }
-                } else {
-                    let mut st = state.borrow_mut();
-                    let _transaction = begin_change(&mut st);
-                    st.selected_cal_day = 0;
-                    st.stats_dirty = true;
-                    if let Some(w) = weak.upgrade() {
-                        sync_ui(&w, &mut st);
-                        w.set_selected_day_label(SharedString::from(format!(
-                            "{date_str}  ·  Upcoming"
-                        )));
-                    }
+            let Some(target) = parse_epoch_day(&date_str) else {
+                return;
+            };
+            let mut st = state.borrow_mut();
+            let _transaction = begin_change(&mut st);
+            let today = today_epoch_day();
+            if target <= today {
+                st.selected_cal_day = target;
+                if let Some(w) = weak.upgrade() {
+                    stats::refresh_selected_day(&w, &st, today);
+                }
+            } else {
+                st.selected_cal_day = 0;
+                if let Some(w) = weak.upgrade() {
+                    stats::refresh_selected_day(&w, &st, today);
+                    w.set_selected_day_label(SharedString::from(format!(
+                        "{date_str}  ·  Upcoming"
+                    )));
                 }
             }
         });
@@ -1593,11 +1623,15 @@ fn android_main(app: slint::android::AndroidApp) {
         let state = Rc::clone(&state);
         let weak = window.as_weak();
         window.on_open_calendar_date(move |date| {
-            let Some(day) = parse_epoch_day(&date).filter(|day| *day <= today_epoch_day()) else {
+            let Some(day) = parse_epoch_day(&date) else {
                 return;
             };
             let Some(w) = weak.upgrade() else { return };
             let mut st = state.borrow_mut();
+            let _transaction = begin_change(&mut st);
+            if day > today_epoch_day() {
+                return;
+            }
             st.selected_day = day;
             w.set_show_stats(false);
             w.set_nav_hidden(false);
@@ -1611,19 +1645,17 @@ fn android_main(app: slint::android::AndroidApp) {
         let state = Rc::clone(&state);
         let weak = window.as_weak();
         window.on_prev_month(move || {
-            {
-                let mut st = state.borrow_mut();
-                let _transaction = begin_change(&mut st);
-                if st.cal_month == 1 {
-                    st.cal_month = 12;
-                    st.cal_year -= 1;
-                } else {
-                    st.cal_month -= 1;
-                }
-                st.stats_dirty = true;
+            let mut st = state.borrow_mut();
+            let _transaction = begin_change(&mut st);
+            if st.cal_month == 1 {
+                st.cal_month = 12;
+                st.cal_year -= 1;
+            } else {
+                st.cal_month -= 1;
             }
+            st.selected_cal_day = 0;
             if let Some(w) = weak.upgrade() {
-                sync_ui(&w, &mut state.borrow_mut());
+                stats::refresh_calendar(&w, &st, today_epoch_day());
             }
         });
     }
@@ -1631,19 +1663,33 @@ fn android_main(app: slint::android::AndroidApp) {
         let state = Rc::clone(&state);
         let weak = window.as_weak();
         window.on_next_month(move || {
-            {
-                let mut st = state.borrow_mut();
-                let _transaction = begin_change(&mut st);
-                if st.cal_month == 12 {
-                    st.cal_month = 1;
-                    st.cal_year += 1;
-                } else {
-                    st.cal_month += 1;
-                }
-                st.stats_dirty = true;
+            let mut st = state.borrow_mut();
+            let _transaction = begin_change(&mut st);
+            if st.cal_month == 12 {
+                st.cal_month = 1;
+                st.cal_year += 1;
+            } else {
+                st.cal_month += 1;
             }
+            st.selected_cal_day = 0;
             if let Some(w) = weak.upgrade() {
-                sync_ui(&w, &mut state.borrow_mut());
+                stats::refresh_calendar(&w, &st, today_epoch_day());
+            }
+        });
+    }
+    {
+        let state = Rc::clone(&state);
+        let weak = window.as_weak();
+        window.on_jump_to_today_month(move || {
+            let mut st = state.borrow_mut();
+            let _transaction = begin_change(&mut st);
+            let today = today_epoch_day();
+            let (y, m, _) = format_epoch_day_parts(today);
+            st.cal_year = y;
+            st.cal_month = m;
+            st.selected_cal_day = today;
+            if let Some(w) = weak.upgrade() {
+                stats::refresh_calendar(&w, &st, today);
             }
         });
     }
@@ -1655,20 +1701,9 @@ fn android_main(app: slint::android::AndroidApp) {
         window.on_add_habit(move |raw_text, raw_time, category, freq| {
             let title = raw_text.trim().to_string();
             let title_lower = title.to_ascii_lowercase();
-            let is_dup = !title.is_empty()
-                && state
-                    .borrow()
-                    .habits
-                    .iter()
-                    .any(|h| h.title.trim().to_ascii_lowercase() == title_lower);
-            if title.is_empty() || is_dup {
+            if title.is_empty() {
                 if let Some(w) = weak.upgrade() {
-                    let msg = if title.is_empty() {
-                        "Enter a habit name"
-                    } else {
-                        "Habit already exists"
-                    };
-                    w.set_input_error_msg(SharedString::from(msg));
+                    w.set_input_error_msg(SharedString::from("Enter a habit name"));
                     w.set_input_error(true);
                     let weak_timer = w.as_weak();
                     let timer = Timer::default();
@@ -1696,60 +1731,87 @@ fn android_main(app: slint::android::AndroidApp) {
             };
             let clean_cat = category.clamp(0, (CATEGORIES.len() - 1) as i32);
             let clean_freq = freq.clamp(0, (FREQS.len() - 1) as i32);
+            let mut is_dup = false;
             {
                 let mut st = state.borrow_mut();
                 let _transaction = begin_change(&mut st);
-                let id = st.next_id;
-                st.next_id += 1;
-                let days_mask = if clean_freq >= 4 {
-                    form.get_period_count()
-                        .clamp(if clean_freq == 4 { 2 } else { 1 }, 31) as u8
-                } else if clean_freq == 3 {
-                    st.new_days_mask.max(1)
+                if st
+                    .habits
+                    .iter()
+                    .any(|h| h.title.trim().to_ascii_lowercase() == title_lower)
+                {
+                    is_dup = true;
                 } else {
-                    0x7f
-                };
-                st.new_days_mask = 0x7f;
-                st.habits.push(Habit {
-                    id,
-                    created: today_epoch_day(),
-                    water: false,
-                    rules: BTreeMap::new(),
-                    details,
-                    sunday: false,
-                    title: title.clone(),
-                    category: clean_cat,
-                    slot: infer_slot_from_time(&custom_time),
-                    custom_time: custom_time.clone(),
-                    freq: clean_freq,
-                    days_mask,
-                    target: clean_target,
-                    custom_icon: -1,
-                    sort_order: id,
-                    progress: BTreeMap::new(),
-                    skipped: BTreeSet::new(),
-                });
-                st.stats_dirty = true;
-                if save_and_stamp(&mut st) {
-                    reconcile(&st, &st.habits);
-                }
-                if st.haptics_enabled {
-                    trigger_haptic(st.android_app.as_ref());
+                    let id = st.next_id;
+                    st.next_id += 1;
+                    let form_mask = form.get_new_days_mask().clamp(0, 127) as u8;
+                    let days_mask = if clean_freq >= 4 {
+                        form.get_period_count()
+                            .clamp(if clean_freq == 4 { 2 } else { 1 }, 31)
+                            as u8
+                    } else if clean_freq == 3 {
+                        form_mask.max(1)
+                    } else {
+                        0x7f
+                    };
+                    st.new_days_mask = 0x7f;
+                    st.habits.push(Habit {
+                        id,
+                        created: today_epoch_day(),
+                        water: false,
+                        rules: BTreeMap::new(),
+                        details,
+                        sunday: false,
+                        title: title.clone(),
+                        category: clean_cat,
+                        slot: infer_slot_from_time(&custom_time),
+                        custom_time: custom_time.clone(),
+                        freq: clean_freq,
+                        days_mask,
+                        target: clean_target,
+                        custom_icon: -1,
+                        sort_order: id,
+                        progress: BTreeMap::new(),
+                        skipped: BTreeSet::new(),
+                    });
+                    st.stats_dirty = true;
+                    if save_and_stamp(&mut st) {
+                        reconcile(&st, &st.habits);
+                    }
+                    if st.haptics_enabled {
+                        trigger_haptic(st.android_app.as_ref());
+                    }
                 }
             }
-            if let Some(w) = weak.upgrade() {
-                w.set_new_habit_text(SharedString::from(""));
-                w.set_new_habit_time(SharedString::from(""));
-                w.set_new_habit_time_display(SharedString::from("Any time"));
-                w.set_goal_count("1".into());
-                w.set_new_habit_category(0);
-                w.set_new_habit_freq(0);
-                w.set_new_days_mask(0x7f);
-                w.set_input_error(false);
-                w.set_input_error_msg(SharedString::from(""));
-                w.set_show_add(false);
-                sync_ui(&w, &mut state.borrow_mut());
+            if is_dup {
+                form.set_input_error_msg(SharedString::from("Habit already exists"));
+                form.set_input_error(true);
+                let weak_timer = form.as_weak();
+                let timer = Timer::default();
+                timer.start(
+                    TimerMode::SingleShot,
+                    Duration::from_millis(2200),
+                    move || {
+                        if let Some(win) = weak_timer.upgrade() {
+                            win.set_input_error(false);
+                            win.set_input_error_msg(SharedString::from(""));
+                        }
+                    },
+                );
+                state.borrow_mut().input_error_timer = Some(timer);
+                return;
             }
+            form.set_new_habit_text(SharedString::from(""));
+            form.set_new_habit_time(SharedString::from(""));
+            form.set_new_habit_time_display(SharedString::from("Any time"));
+            form.set_goal_count("1".into());
+            form.set_new_habit_category(0);
+            form.set_new_habit_freq(0);
+            form.set_new_days_mask(0x7f);
+            form.set_input_error(false);
+            form.set_input_error_msg(SharedString::from(""));
+            form.set_show_add(false);
+            sync_ui(&form, &mut state.borrow_mut());
         });
     }
 
@@ -1761,17 +1823,33 @@ fn android_main(app: slint::android::AndroidApp) {
             let mut now_skipped = false;
             {
                 let mut st = state.borrow_mut();
+                let prev_restore = st.restore;
                 let _transaction = begin_change(&mut st);
+                if st.restore != prev_restore {
+                    if let Some(w) = weak.upgrade() {
+                        sync_ui(&w, &mut st);
+                    }
+                    return;
+                }
                 let sel_day = st.selected_day;
-                if sel_day > today_epoch_day() {
+                let today = today_epoch_day();
+                if sel_day > today {
                     return;
                 }
                 if let Some(h) = st.habits.iter_mut().find(|h| h.id == id) {
+                    if h.status_on(today) != 0 || h.status_on(sel_day) != 0 {
+                        return;
+                    }
                     if h.skipped.contains(&sel_day) {
                         h.skipped.remove(&sel_day);
                         now_skipped = false;
                     } else {
-                        h.created = h.created.min(sel_day);
+                        if sel_day < h.created {
+                            if let Some((_, &first_rule)) = h.rules.first_key_value() {
+                                h.rules.entry(sel_day).or_insert(first_rule);
+                            }
+                            h.created = sel_day;
+                        }
                         h.skipped.insert(sel_day);
                         h.progress.remove(&sel_day);
                         now_skipped = true;
@@ -1927,10 +2005,13 @@ fn android_main(app: slint::android::AndroidApp) {
         let state = Rc::clone(&state);
         let weak = window.as_weak();
         window.on_select_day(move |day_offset| {
+            let mut st = state.borrow_mut();
+            let _transaction = begin_change(&mut st);
             let today = today_epoch_day();
-            state.borrow_mut().selected_day = today + day_offset as i64;
+            st.selected_day = (today + day_offset as i64).min(today);
             if let Some(w) = weak.upgrade() {
-                sync_ui(&w, &mut state.borrow_mut());
+                w.set_nav_hidden(false);
+                sync_ui(&w, &mut st);
             }
         });
     }
@@ -1943,7 +2024,14 @@ fn android_main(app: slint::android::AndroidApp) {
             let mut celebration: Option<String> = None;
             {
                 let mut st = state.borrow_mut();
+                let prev_restore = st.restore;
                 let _transaction = begin_change(&mut st);
+                if st.restore != prev_restore {
+                    if let Some(w) = weak.upgrade() {
+                        sync_ui(&w, &mut st);
+                    }
+                    return;
+                }
                 let target_day = st.selected_day;
                 let today = today_epoch_day();
                 if target_day > today {
@@ -1965,10 +2053,15 @@ fn android_main(app: slint::android::AndroidApp) {
                     }
                     let cur = h.count_on(target_day);
                     let goal = h.at(target_day).target;
-                    if h.water && amount != -1 && cur >= goal {
+                    if h.water && ((amount != -1 && cur >= goal) || (amount == -1 && cur == 0)) {
                         return;
                     }
-                    h.created = h.created.min(target_day);
+                    if target_day < h.created {
+                        if let Some((_, &first_rule)) = h.rules.first_key_value() {
+                            h.rules.entry(target_day).or_insert(first_rule);
+                        }
+                        h.created = target_day;
+                    }
                     h.skipped.remove(&target_day);
                     if (h.water && amount == -1) || (!h.water && cur >= goal) {
                         h.progress.remove(&target_day);
@@ -2044,7 +2137,14 @@ fn android_main(app: slint::android::AndroidApp) {
             let undo_text: Option<String>;
             {
                 let mut st = state.borrow_mut();
+                let prev_restore = st.restore;
                 let _transaction = begin_change(&mut st);
+                if st.restore != prev_restore {
+                    if let Some(w) = weak.upgrade() {
+                        sync_ui(&w, &mut st);
+                    }
+                    return;
+                }
                 if let Some(idx) = st.habits.iter().position(|h| h.id == id) {
                     let removed = st.habits.remove(idx);
 
@@ -2098,14 +2198,16 @@ fn android_main(app: slint::android::AndroidApp) {
                 let mut st = state.borrow_mut();
                 let _transaction = begin_change(&mut st);
                 if let Some((idx, habit)) = st.last_deleted.pop() {
-                    let insert_at = idx.min(st.habits.len());
-                    st.habits.insert(insert_at, habit);
-                    if st.haptics_enabled {
-                        trigger_haptic(st.android_app.as_ref());
-                    }
-                    st.stats_dirty = true;
-                    if save_and_stamp(&mut st) {
-                        reconcile(&st, &st.habits);
+                    if !st.habits.iter().any(|h| h.id == habit.id) {
+                        let insert_at = idx.min(st.habits.len());
+                        st.habits.insert(insert_at, habit);
+                        if st.haptics_enabled {
+                            trigger_haptic(st.android_app.as_ref());
+                        }
+                        st.stats_dirty = true;
+                        if save_and_stamp(&mut st) {
+                            reconcile(&st, &st.habits);
+                        }
                     }
                 }
                 let queued = st.last_deleted.len();
@@ -2124,6 +2226,16 @@ fn android_main(app: slint::android::AndroidApp) {
                 if let Some(lbl) = remaining_label {
                     w.set_undo_label(SharedString::from(lbl));
                     w.set_show_undo(true);
+                    let state_timer = Rc::clone(&state);
+                    let weak_timer = w.as_weak();
+                    let timer = Timer::default();
+                    timer.start(TimerMode::SingleShot, Duration::from_secs(5), move || {
+                        state_timer.borrow_mut().last_deleted.clear();
+                        if let Some(win) = weak_timer.upgrade() {
+                            win.set_show_undo(false);
+                        }
+                    });
+                    state.borrow_mut().toast_timer = Some(timer);
                 } else {
                     w.set_show_undo(false);
                 }
@@ -2273,22 +2385,12 @@ fn android_main(app: slint::android::AndroidApp) {
         let state = Rc::clone(&state);
         let weak = window.as_weak();
         window.on_save_edit(
-            move |id, raw_title, category, slot, raw_time, freq, target, custom_icon| {
+            move |id, raw_title, category, _slot, raw_time, freq, target, custom_icon| {
                 let title = raw_title.trim().to_string();
                 let title_lower = title.to_ascii_lowercase();
-                let is_dup =
-                    !title.is_empty()
-                        && state.borrow().habits.iter().any(|h| {
-                            h.id != id && h.title.trim().to_ascii_lowercase() == title_lower
-                        });
-                if title.is_empty() || is_dup {
+                if title.is_empty() {
                     if let Some(w) = weak.upgrade() {
-                        let msg = if title.is_empty() {
-                            "Enter a habit name"
-                        } else {
-                            "Habit already exists"
-                        };
-                        w.set_edit_error_msg(SharedString::from(msg));
+                        w.set_edit_error_msg(SharedString::from("Enter a habit name"));
                         w.set_edit_error(true);
                         let weak_timer = w.as_weak();
                         let timer = Timer::default();
@@ -2344,7 +2446,11 @@ fn android_main(app: slint::android::AndroidApp) {
                         return;
                     };
                     custom_time = if plan.interval == 0 {
-                        plan.fixed[..5].to_string()
+                        plan.fixed
+                            .split(',')
+                            .next()
+                            .unwrap_or(&plan.fixed)
+                            .to_string()
                     } else {
                         plan.wake.clone()
                     };
@@ -2357,68 +2463,105 @@ fn android_main(app: slint::android::AndroidApp) {
                     };
                     target = count;
                 }
+                let mut restored = false;
+                let mut is_dup = false;
+                let mut water_mismatch = false;
                 {
                     let mut st = state.borrow_mut();
+                    let prev_restore = st.restore;
                     let _transaction = begin_change(&mut st);
-                    let edit_mask = st.edit_days_mask;
-                    if let Some(h) = st.habits.iter_mut().find(|h| h.id == id) {
-                        if h.water != form.get_edit_water() {
-                            return;
-                        }
-                        h.title = if h.water
-                            && (title == "Drink 4L Water"
-                                || title == format!("Drink Water · {} ml", h.target))
-                            && target != h.target
-                        {
-                            format!("Drink Water · {target} ml")
-                        } else {
-                            title.clone()
-                        };
-                        details.status = std::mem::take(&mut h.details.status);
-                        details.serving_ml = h.details.serving_ml;
-                        details.planned_targets = std::mem::take(&mut h.details.planned_targets);
-                        h.details = details;
-                        let old = h.rule();
-                        let effective_goal = h.at(today_epoch_day()).target;
-                        h.category = category.clamp(0, (CATEGORIES.len() - 1) as i32);
-                        h.slot = slot.clamp(0, (SLOTS.len() - 1) as i32);
-                        h.custom_time = custom_time.clone();
-                        h.freq = freq.clamp(0, (FREQS.len() - 1) as i32);
-                        h.days_mask = if h.freq >= 4 {
-                            form.get_period_count()
-                                .clamp(if h.freq == 4 { 2 } else { 1 }, 31)
-                                as u8
-                        } else if h.freq == 3 {
-                            edit_mask.max(1)
-                        } else {
-                            0x7f
-                        };
-                        h.target = if h.water {
-                            target
-                        } else {
-                            target.clamp(1, 9999)
-                        };
-                        if old != h.rule() || effective_goal != h.target {
-                            h.rules.entry(h.created).or_insert(old);
-                            h.rules.insert(today_epoch_day().max(h.created), h.rule());
-                        }
-                        h.custom_icon = custom_icon.clamp(-1, 8);
-                        let app_ref = st.android_app.clone();
-                        st.stats_dirty = true;
-                        if save_and_stamp(&mut st) {
-                            reconcile(&st, &st.habits);
-                        }
-                        if st.haptics_enabled {
-                            trigger_haptic(app_ref.as_ref());
+                    if st.restore != prev_restore {
+                        restored = true;
+                    } else if st
+                        .habits
+                        .iter()
+                        .any(|h| h.id != id && h.title.trim().to_ascii_lowercase() == title_lower)
+                    {
+                        is_dup = true;
+                    } else {
+                        let edit_mask = form.get_edit_days_mask().clamp(0, 127) as u8;
+                        if let Some(h) = st.habits.iter_mut().find(|h| h.id == id) {
+                            if h.water != form.get_edit_water() {
+                                water_mismatch = true;
+                            } else {
+                                h.title = if h.water
+                                    && (title == "Drink 4L Water"
+                                        || title == format!("Drink Water · {} ml", h.target))
+                                    && target != h.target
+                                {
+                                    format!("Drink Water · {target} ml")
+                                } else {
+                                    title.clone()
+                                };
+                                details.status = std::mem::take(&mut h.details.status);
+                                details.serving_ml = h.details.serving_ml;
+                                details.planned_targets =
+                                    std::mem::take(&mut h.details.planned_targets);
+                                h.details = details;
+                                let old = h.rule();
+                                let effective_goal = h.at(today_epoch_day()).target;
+                                h.category = category.clamp(0, (CATEGORIES.len() - 1) as i32);
+                                h.slot = infer_slot_from_time(&custom_time);
+                                h.custom_time = custom_time.clone();
+                                h.freq = freq.clamp(0, (FREQS.len() - 1) as i32);
+                                h.days_mask = if h.freq >= 4 {
+                                    form.get_period_count()
+                                        .clamp(if h.freq == 4 { 2 } else { 1 }, 31)
+                                        as u8
+                                } else if h.freq == 3 {
+                                    edit_mask.max(1)
+                                } else {
+                                    0x7f
+                                };
+                                h.target = if h.water {
+                                    target
+                                } else {
+                                    target.clamp(1, 9999)
+                                };
+                                if old != h.rule() || effective_goal != h.target {
+                                    h.rules.entry(h.created).or_insert(old);
+                                    h.rules.insert(today_epoch_day().max(h.created), h.rule());
+                                }
+                                h.custom_icon = custom_icon.clamp(-1, 8);
+                                let app_ref = st.android_app.clone();
+                                st.stats_dirty = true;
+                                if save_and_stamp(&mut st) {
+                                    reconcile(&st, &st.habits);
+                                }
+                                if st.haptics_enabled {
+                                    trigger_haptic(app_ref.as_ref());
+                                }
+                            }
                         }
                     }
                 }
-                if let Some(w) = weak.upgrade() {
-                    w.set_edit_error(false);
-                    w.set_edit_error_msg(SharedString::from(""));
-                    w.set_show_edit(false);
-                    sync_ui(&w, &mut state.borrow_mut());
+                if is_dup {
+                    form.set_edit_error_msg(SharedString::from("Habit already exists"));
+                    form.set_edit_error(true);
+                    let weak_timer = form.as_weak();
+                    let timer = Timer::default();
+                    timer.start(
+                        TimerMode::SingleShot,
+                        Duration::from_millis(2200),
+                        move || {
+                            if let Some(win) = weak_timer.upgrade() {
+                                win.set_edit_error(false);
+                                win.set_edit_error_msg(SharedString::from(""));
+                            }
+                        },
+                    );
+                    state.borrow_mut().input_error_timer = Some(timer);
+                    return;
                 }
+                if water_mismatch {
+                    form.set_field_error("Habit changed externally. Reopen to edit.".into());
+                    return;
+                }
+                let _ = restored;
+                form.set_edit_error(false);
+                form.set_edit_error_msg(SharedString::from(""));
+                form.set_show_edit(false);
+                sync_ui(&form, &mut state.borrow_mut());
             },
         );
     }
@@ -2476,31 +2619,29 @@ fn android_main(app: slint::android::AndroidApp) {
             if !(0..7).contains(&day_idx) {
                 return;
             }
+            let Some(w) = weak.upgrade() else { return };
+            let cur = if for_edit == 1 {
+                w.get_edit_days_mask().clamp(0, 127) as u8
+            } else {
+                w.get_new_days_mask().clamp(0, 127) as u8
+            };
             let bit = 1u8 << (day_idx as usize);
-            let new_mask = {
+            let toggled = cur ^ bit;
+            // Keep at least 1 day selected so the habit is always due on some day.
+            let next = if toggled == 0 { cur } else { toggled };
+            {
                 let mut st = state.borrow_mut();
                 let _transaction = begin_change(&mut st);
-                let cur = if for_edit == 1 {
-                    st.edit_days_mask
-                } else {
-                    st.new_days_mask
-                };
-                let toggled = cur ^ bit;
-                // Keep at least 1 day selected so the habit is always due on some day.
-                let next = if toggled == 0 { cur } else { toggled };
                 if for_edit == 1 {
                     st.edit_days_mask = next;
                 } else {
                     st.new_days_mask = next;
                 }
-                next
-            };
-            if let Some(w) = weak.upgrade() {
-                if for_edit == 1 {
-                    w.set_edit_days_mask(new_mask as i32);
-                } else {
-                    w.set_new_days_mask(new_mask as i32);
-                }
+            }
+            if for_edit == 1 {
+                w.set_edit_days_mask(next as i32);
+            } else {
+                w.set_new_days_mask(next as i32);
             }
         });
     }
@@ -2510,9 +2651,12 @@ fn android_main(app: slint::android::AndroidApp) {
         let state = Rc::clone(&state);
         let weak = window.as_weak();
         window.on_set_filter(move |filter| {
-            state.borrow_mut().active_filter = filter;
+            let mut st = state.borrow_mut();
+            let _transaction = begin_change(&mut st);
+            st.active_filter = filter;
             if let Some(w) = weak.upgrade() {
-                sync_ui(&w, &mut state.borrow_mut());
+                w.set_nav_hidden(false);
+                sync_ui(&w, &mut st);
             }
         });
     }
@@ -2522,9 +2666,12 @@ fn android_main(app: slint::android::AndroidApp) {
         let state = Rc::clone(&state);
         let weak = window.as_weak();
         window.on_set_category_filter(move |cat| {
-            state.borrow_mut().category_filter = cat;
+            let mut st = state.borrow_mut();
+            let _transaction = begin_change(&mut st);
+            st.category_filter = cat;
             if let Some(w) = weak.upgrade() {
-                sync_ui(&w, &mut state.borrow_mut());
+                w.set_nav_hidden(false);
+                sync_ui(&w, &mut st);
             }
         });
     }
@@ -2605,8 +2752,9 @@ fn android_main(app: slint::android::AndroidApp) {
                 let sh = st.extra.quiet_start_hour;
                 let eh = st.extra.quiet_end_hour;
                 let app_ref = st.android_app.clone();
-                set_android_quiet_hours(app_ref.as_ref(), en, sh, eh);
-                save_and_stamp(&mut st);
+                if save_and_stamp(&mut st) {
+                    set_android_quiet_hours(app_ref.as_ref(), en, sh, eh);
+                }
             }
             if let Some(w) = weak.upgrade() {
                 sync_ui(&w, &mut state.borrow_mut());
@@ -2629,8 +2777,9 @@ fn android_main(app: slint::android::AndroidApp) {
                 let sh = st.extra.quiet_start_hour;
                 let eh = st.extra.quiet_end_hour;
                 let app_ref = st.android_app.clone();
-                set_android_quiet_hours(app_ref.as_ref(), en, sh, eh);
-                save_and_stamp(&mut st);
+                if save_and_stamp(&mut st) {
+                    set_android_quiet_hours(app_ref.as_ref(), en, sh, eh);
+                }
             }
             if let Some(w) = weak.upgrade() {
                 sync_ui(&w, &mut state.borrow_mut());
@@ -2648,8 +2797,9 @@ fn android_main(app: slint::android::AndroidApp) {
                 let en = st.extra.daily_summary_enabled;
                 let h = st.extra.daily_summary_hour;
                 let app_ref = st.android_app.clone();
-                set_android_daily_summary(app_ref.as_ref(), en, h);
-                save_and_stamp(&mut st);
+                if save_and_stamp(&mut st) {
+                    set_android_daily_summary(app_ref.as_ref(), en, h);
+                }
             }
             if let Some(w) = weak.upgrade() {
                 sync_ui(&w, &mut state.borrow_mut());
@@ -2667,8 +2817,9 @@ fn android_main(app: slint::android::AndroidApp) {
                 let en = st.extra.daily_summary_enabled;
                 let h = st.extra.daily_summary_hour;
                 let app_ref = st.android_app.clone();
-                set_android_daily_summary(app_ref.as_ref(), en, h);
-                save_and_stamp(&mut st);
+                if save_and_stamp(&mut st) {
+                    set_android_daily_summary(app_ref.as_ref(), en, h);
+                }
             }
             if let Some(w) = weak.upgrade() {
                 sync_ui(&w, &mut state.borrow_mut());

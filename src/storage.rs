@@ -45,6 +45,13 @@ pub(super) fn queue_save(st: &mut AppState) -> bool {
         ),
         st.extra.clone(),
     );
+    let previous = PENDING.lock().unwrap_or_else(|e| e.into_inner()).take();
+    if let Some(prev) = previous {
+        if !prev.join().unwrap_or(false) {
+            set_pending_save(true);
+            return save_and_stamp(st);
+        }
+    }
     let path = st.save_path.clone();
     let task = std::thread::Builder::new()
         .name("habit-save".into())
@@ -92,11 +99,18 @@ fn atomic_write(path: &Path, data: &[u8]) -> io::Result<()> {
         return Err(io::Error::other("Storage limit exceeded"));
     }
     let tmp = path.with_extension("write.tmp");
-    let mut file = fs::File::create(&tmp)?;
-    file.write_all(data)?;
-    file.sync_all()?;
-    drop(file);
-    fs::rename(tmp, path)?;
+    let write_res = (|| -> io::Result<()> {
+        let mut file = fs::File::create(&tmp)?;
+        file.write_all(data)?;
+        file.sync_all()?;
+        drop(file);
+        fs::rename(&tmp, path)?;
+        Ok(())
+    })();
+    if let Err(err) = write_res {
+        let _ = fs::remove_file(&tmp);
+        return Err(err);
+    }
     if let Some(parent) = path.parent() {
         let _ = fs::File::open(parent).and_then(|dir| dir.sync_all());
     }
@@ -113,6 +127,9 @@ fn date(s: &str) -> Option<i64> {
     Some(number(s, 0, 100_000)? as i64)
 }
 fn id(s: &str) -> Option<i32> {
+    if s.is_empty() || s.starts_with('0') || !s.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
     number(s, 1, 1_000_000_000)
 }
 fn parse(text: &str, today: i64) -> Option<Snapshot> {
@@ -372,7 +389,10 @@ fn parse(text: &str, today: i64) -> Option<Snapshot> {
             ["#TARGET", _, day, target] => {
                 if h.details
                     .planned_targets
-                    .insert(date(day)?, number(target, 1, 9999)?)
+                    .insert(
+                        date(day)?,
+                        number(target, 1, if ml { 10_000_000 } else { 9999 })?,
+                    )
                     .is_some()
                 {
                     return None;
@@ -419,6 +439,7 @@ fn parse(text: &str, today: i64) -> Option<Snapshot> {
         if !h.water
             && (h.target > 9999
                 || h.progress.values().any(|n| *n > 9999)
+                || h.details.planned_targets.values().any(|n| *n > 9999)
                 || h.rules.values().any(|r| r.target > 9999))
         {
             return None;
@@ -633,8 +654,12 @@ fn operation(path: &Path, day: i64, action: i32, key: i32, minute: i32) -> io::R
         }
         if action == 2 {
             let previous = path.with_extension("previous");
-            let old = match fs::read(path) {
-                Ok(bytes) => {
+            let old = match path.metadata() {
+                Ok(meta) => {
+                    if meta.len() > MAX_BYTES {
+                        return Err(io::Error::other("File too large"));
+                    }
+                    let bytes = fs::read(path)?;
                     atomic_write(&previous, &bytes)?;
                     Some(bytes)
                 }
@@ -645,7 +670,9 @@ fn operation(path: &Path, day: i64, action: i32, key: i32, minute: i32) -> io::R
             save_habits(Some(path), habits, *dark, notes, *prefs, extra)?;
             if let Err(e) = read(path, day) {
                 if let Some(bytes) = old {
-                    atomic_write(path, &bytes)?
+                    atomic_write(path, &bytes)?;
+                } else {
+                    let _ = fs::remove_file(path);
                 }
                 return Err(e);
             }
@@ -681,10 +708,11 @@ fn operation(path: &Path, day: i64, action: i32, key: i32, minute: i32) -> io::R
     }
     h.skipped.remove(&day);
     let target = h.at(day).target;
+    let serving = h.details.serving_ml.unwrap_or(250);
     h.progress.insert(
         day,
         if h.water {
-            (h.count_on(day) + 250).min(target)
+            (h.count_on(day) + serving).min(target)
         } else {
             target
         },
@@ -896,6 +924,42 @@ mod tests {
         atomic_write(&path, &data).unwrap();
         assert_eq!(path.metadata().unwrap().len(), MAX_BYTES);
         fs::remove_file(path).unwrap();
+    }
+    #[test]
+    fn reject_leading_zero_ids_and_validate_target_bounds() {
+        assert!(parse("01\t0\t0\t0\t1\t-1\t\t\tDup", 100).is_none());
+        assert!(parse("+1\t0\t0\t0\t1\t-1\t\t\tPlus", 100).is_none());
+        let path = fixture("target-bounds");
+        let (mut habits, dark, notes, prefs, extra) = read(&path, 100).unwrap();
+        habits[0].details.planned_targets.insert(105, 12_000);
+        save_habits(Some(&path), &habits, dark, &notes, prefs, &extra).unwrap();
+        let (saved, ..) = read(&path, 100).expect("v5 water target > 9999 should parse");
+        assert_eq!(saved[0].details.planned_targets.get(&105), Some(&12_000));
+        let non_water = format!("{ROW}#TARGET\t5000\t100\t12000\n");
+        assert!(parse(&non_water, 100).is_none());
+        // Also verify a v5 non-water habit with #TARGET > 9999 is rejected.
+        let v5_path = fixture("target-bounds-nonwater");
+        let (mut habits, dark, notes, prefs, extra) = read(&v5_path, 100).unwrap();
+        habits[0].water = false;
+        habits[0].target = 1;
+        habits[0].details.planned_targets.insert(105, 12_000);
+        save_habits(Some(&v5_path), &habits, dark, &notes, prefs, &extra).unwrap();
+        assert!(read(&v5_path, 100).is_err());
+        let _ = fs::remove_file(&path);
+        let _ = fs::remove_file(&v5_path);
+    }
+    #[test]
+    fn restore_into_missing_live_file_leaves_no_previous() {
+        let dir = std::env::temp_dir().join(format!("habit-{}-restore-new", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("habits_v2.tsv");
+        let candidate = path.with_extension("import");
+        fs::write(&candidate, ROW).unwrap();
+        assert_eq!(operation(&path, 100, 2, 0, 0).unwrap(), 2);
+        assert!(path.exists());
+        assert!(!path.with_extension("previous").exists());
+        let _ = fs::remove_dir_all(&dir);
     }
 }
 

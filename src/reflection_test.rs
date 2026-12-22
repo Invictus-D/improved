@@ -197,25 +197,60 @@ fn reflection_keyboard_water_and_navigation() {
     }
     ui.set_show_settings(false);
     ui.set_show_stats(true);
+    ui.set_period_rate(75);
+    ui.set_period_delta_label("+8% vs prev".into());
+    ui.set_period_delta_dir(1);
+    ui.set_period_summary_label("6/8 due".into());
+    ui.set_total_checkins(6);
+    ui.set_category_stats(ModelRc::new(VecModel::from(vec![CategoryStatItem {
+        category: 0,
+        label: "HEALTH".into(),
+        done_count: 6,
+        due_count: 8,
+        rate: 75,
+    }])));
     ui.set_activity_grid(ModelRc::new(VecModel::from(vec![50; 371])));
     ui.set_weekly_bars(ModelRc::new(VecModel::from(vec![
-        DailyBarItem::default();
+        DailyBarItem {
+            percent: 0,
+            due_count: 2,
+            level: 4,
+            label: "M".into(),
+            date_str: "2026-12-14".into(),
+            ..Default::default()
+        };
         7
     ])));
     ui.set_mood_bars(ModelRc::new(VecModel::from(vec![
-        MoodBarItem::default();
+        MoodBarItem {
+            mood: 0,
+            label: "M".into(),
+            date_str: "Mon, 14 Dec".into(),
+            ..Default::default()
+        };
         7
     ])));
+    ui.set_mood_counts(ModelRc::new(VecModel::from(vec![1, 1, 2, 3])));
+    ui.set_mood_total(7);
+    ui.set_calendar_is_current_month(false);
     ui.set_heatmap(ModelRc::new(VecModel::from(vec![
         HeatmapCell::default();
         42
     ])));
     ui.set_habit_stats(ModelRc::new(VecModel::from(vec![
-        HabitStatItem::default();
+        HabitStatItem {
+            id: 1,
+            title: "Walk".into(),
+            rate: 80,
+            streak: 4,
+            ratio_label: "4/5".into(),
+            ..Default::default()
+        };
         10
     ])));
     render(800, 0);
-    for x in [147., 239., 327., 60.] {
+    // Tap Calendar, Insights, then back to Overview across the 3-segment header.
+    for x in [195., 315., 75.] {
         tap(x, 114.);
     }
 

@@ -2,6 +2,7 @@ import { ScrollView } from "std-widgets.slint";
 import { Theme } from "./theme.slint";
 
 export component PrivacyPolicyModal inherits Rectangle {
+    in property <length> bottom-inset: 0px;
     callback close();
 
     x: 0;
@@ -32,7 +33,7 @@ export component PrivacyPolicyModal inherits Rectangle {
             padding-left: 18px;
             padding-right: 18px;
             padding-top: 16px;
-            padding-bottom: 18px;
+            padding-bottom: Math.max(18px, root.bottom-inset + 8px);
             spacing: 12px;
 
             HorizontalLayout {
@@ -70,7 +71,12 @@ export component PrivacyPolicyModal inherits Rectangle {
                         stroke-line-cap: round;
                         fill: transparent;
                     }
-                    pp-x-touch := TouchArea { clicked => { root.close(); } }
+                    pp-x-touch := TouchArea {
+                        accessible-role: button;
+                        accessible-label: "Close privacy policy";
+                        accessible-action-default => { root.close(); }
+                        clicked => { root.close(); }
+                    }
                 }
             }
 
@@ -122,6 +128,9 @@ export component PrivacyPolicyModal inherits Rectangle {
                     vertical-alignment: center;
                 }
                 TouchArea {
+                    accessible-role: button;
+                    accessible-label: "Close privacy policy";
+                    accessible-action-default => { root.close(); }
                     clicked => { root.close(); }
                 }
             }
@@ -130,6 +139,7 @@ export component PrivacyPolicyModal inherits Rectangle {
 }
 
 export component LicensesModal inherits Rectangle {
+    in property <length> bottom-inset: 0px;
     callback close();
 
     x: 0;
@@ -160,7 +170,7 @@ export component LicensesModal inherits Rectangle {
             padding-left: 18px;
             padding-right: 18px;
             padding-top: 16px;
-            padding-bottom: 18px;
+            padding-bottom: Math.max(18px, root.bottom-inset + 8px);
             spacing: 12px;
 
             HorizontalLayout {
@@ -198,7 +208,12 @@ export component LicensesModal inherits Rectangle {
                         stroke-line-cap: round;
                         fill: transparent;
                     }
-                    lic-x-touch := TouchArea { clicked => { root.close(); } }
+                    lic-x-touch := TouchArea {
+                        accessible-role: button;
+                        accessible-label: "Close licenses";
+                        accessible-action-default => { root.close(); }
+                        clicked => { root.close(); }
+                    }
                 }
             }
 
@@ -241,7 +256,7 @@ export component LicensesModal inherits Rectangle {
                             }
                             Text {
                                 text: item.lic;
-                                color: Theme.accent-green;
+                                color: Theme.dark-mode ? Theme.accent-green : Theme.accent-green.darker(40%);
                                 font-size: 10px;
                                 font-weight: 700;
                             }
@@ -263,6 +278,9 @@ export component LicensesModal inherits Rectangle {
                     vertical-alignment: center;
                 }
                 TouchArea {
+                    accessible-role: button;
+                    accessible-label: "Close licenses";
+                    accessible-action-default => { root.close(); }
                     clicked => { root.close(); }
                 }
             }

@@ -44,7 +44,7 @@ public class ReminderActionReceiver extends BroadcastReceiver {
             new Thread(() -> {
                 try {
                     boolean updated = HabitStore.runForDay(context, HabitStore.COMPLETE, key, day) > 0;
-                    if (updated) HabitWidget.refresh(context);
+                    if (updated) HabitWidget.refreshSync(context);
                     new android.os.Handler(android.os.Looper.getMainLooper()).post(() ->
                         Toast.makeText(context, updated ? "Progress saved" : "No progress changed", Toast.LENGTH_SHORT).show());
                 } finally {

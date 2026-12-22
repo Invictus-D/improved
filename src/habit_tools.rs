@@ -142,8 +142,12 @@ pub(super) fn connect(window: &MainWindow, state: &Rc<RefCell<AppState>>) {
                 }
             }
             2 => {
-                let Some(date) = field_date(&w.get_tool_date()).filter(|&d| d > today) else {
-                    w.set_tool_error("Enter a future date (YYYY-MM-DD).".into());
+                let Some(date) =
+                    field_date(&w.get_tool_date()).filter(|&d| d > today && d >= h.created)
+                else {
+                    w.set_tool_error(
+                        "Enter a future date on or after habit start (YYYY-MM-DD).".into(),
+                    );
                     return;
                 };
                 if action == 4 {
@@ -152,14 +156,17 @@ pub(super) fn connect(window: &MainWindow, state: &Rc<RefCell<AppState>>) {
                         return;
                     }
                 } else {
+                    let max_target = if h.water { 10_000_000 } else { 9999 };
                     let Some(target) = w
                         .get_tool_value()
                         .trim()
                         .parse::<i32>()
                         .ok()
-                        .filter(|n| (1..=9999).contains(n))
+                        .filter(|n| (1..=max_target).contains(n))
                     else {
-                        w.set_tool_error("Enter a whole target from 1 to 9999.".into());
+                        w.set_tool_error(
+                            format!("Enter a whole target from 1 to {max_target}.").into(),
+                        );
                         return;
                     };
                     h.details.planned_targets.insert(date, target);

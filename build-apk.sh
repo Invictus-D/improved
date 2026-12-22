@@ -33,12 +33,23 @@ if [ "$BUILD_MODE" != "--debug" ]; then
         echo "ERROR: Missing $SIGNING_PROPS — create your release keystore first."
         exit 1
     fi
-    # Load release signing credentials from gitignored properties file
-    # shellcheck disable=SC1090
-    source "$SIGNING_PROPS"
+    # Parse KEY=VALUE lines safely without executing shell syntax from properties.
+    while IFS= read -r line || [ -n "$line" ]; do
+        case "$line" in
+            ''|'#'*) continue ;;
+            STORE_FILE=*) STORE_FILE="${line#STORE_FILE=}" ;;
+            KEY_ALIAS=*) KEY_ALIAS="${line#KEY_ALIAS=}" ;;
+            STORE_PASSWORD=*) STORE_PASSWORD="${line#STORE_PASSWORD=}" ;;
+            KEY_PASSWORD=*) KEY_PASSWORD="${line#KEY_PASSWORD=}" ;;
+        esac
+    done < "$SIGNING_PROPS"
 
-    if [ ! -f "$STORE_FILE" ]; then
-        echo "ERROR: Release keystore not found at $STORE_FILE"
+    if [ -z "${STORE_FILE:-}" ] || [ ! -f "$STORE_FILE" ]; then
+        echo "ERROR: Release keystore not found at ${STORE_FILE:-<unset>}"
+        exit 1
+    fi
+    if [ -z "${KEY_ALIAS:-}" ] || [ -z "${STORE_PASSWORD:-}" ] || [ -z "${KEY_PASSWORD:-}" ]; then
+        echo "ERROR: Missing KEY_ALIAS, STORE_PASSWORD, or KEY_PASSWORD in $SIGNING_PROPS"
         exit 1
     fi
 fi
