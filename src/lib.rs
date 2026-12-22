@@ -13,7 +13,7 @@ static LOCAL_TZ_OFFSET_SECS: AtomicI64 = AtomicI64::new(19_800);
 
 slint::include_modules!();
 
-const CATEGORIES: [&str; 5] = ["HEALTH", "STUDY", "WORK", "MIND", "GENERAL"];
+const CATEGORIES: [&str; 5] = ["Health", "Study", "Work", "Mind", "General"];
 const SLOTS: [&str; 4] = ["MORNING", "AFTERNOON", "EVENING", "ANYTIME"];
 const FREQS: [&str; 6] = [
     "DAILY", "WEEKDAYS", "3X / WK", "CUSTOM", "INTERVAL", "MONTHLY",
@@ -800,7 +800,7 @@ fn sync_timeline(window: &MainWindow, state: &mut AppState) {
                     String::new()
                 } else {
                     prev_time = eff_time.clone();
-                    format_12h_label(&eff_time)
+                    format_12h_inline(&eff_time).to_uppercase()
                 };
                 HabitItem {
                     color_id: if h.custom_icon >= 0 {
@@ -942,6 +942,12 @@ fn sync_timeline(window: &MainWindow, state: &mut AppState) {
         window.set_habits(ModelRc::new(VecModel::from(rows)));
     }
 }
+// Keep the same seven dates visible while switching between nearby entries.
+fn journal_days(active: i64, today: i64) -> std::ops::RangeInclusive<i64> {
+    let end = today - (today - active).max(0) / 7 * 7;
+    end - 6..=end
+}
+
 fn sync_reflections(window: &MainWindow, state: &AppState) {
     let today = today_epoch_day();
     let sel_day = state.selected_day;
@@ -950,17 +956,38 @@ fn sync_reflections(window: &MainWindow, state: &AppState) {
     } else {
         sel_day
     };
-    let active_note_prefix = if active_note_day == today {
-        "Today · "
+    let (year, month, _) = format_epoch_day_parts(active_note_day);
+    window.set_note_edit_date_label(if active_note_day == today {
+        "TODAY".into()
     } else {
-        ""
-    };
-    window.set_note_edit_date_label(SharedString::from(format!(
-        "{active_note_prefix}{}",
-        format_short_date(active_note_day)
-    )));
+        format_short_date(active_note_day).into()
+    });
+    window.set_journal_month(format!("{} {year}", MONTHS[month as usize - 1]).into());
+    window.set_journal_today(format_epoch_day(today).into());
+    window.set_journal_selected(format_epoch_day(active_note_day).into());
+    let week = journal_days(active_note_day, today)
+        .map(|day| {
+            let mood = state
+                .extra
+                .options
+                .drafts
+                .get(&day)
+                .or_else(|| state.daily_notes.get(&day))
+                .map_or(0, |entry| entry.0);
+            JournalDay {
+                date: format_epoch_day(day).into(),
+                letter: day_initial(day).into(),
+                number: format_epoch_day_parts(day).2.to_string().into(),
+                mood,
+            }
+        })
+        .collect::<Vec<_>>();
+    window.set_journal_week(ModelRc::new(VecModel::from(week)));
 
     let query = window.get_note_query().trim().to_lowercase();
+    let start = days_from_civil(year, month, 1);
+    let end = start + days_in_month(year, month) as i64;
+    window.set_journal_count(state.daily_notes.range(start..end).count() as i32);
     let mut note_history: Vec<NoteHistoryItem> = state
         .daily_notes
         .iter()
@@ -975,13 +1002,7 @@ fn sync_reflections(window: &MainWindow, state: &AppState) {
         .map(|(&day, (m, text))| NoteHistoryItem {
             pinned: state.extra.options.pins.contains(&day),
             day_str: SharedString::from(format_epoch_day(day)),
-            date_label: SharedString::from(if day == today {
-                format!("Today · {}", format_short_date(day))
-            } else if day == today - 1 {
-                format!("Yesterday · {}", format_short_date(day))
-            } else {
-                format_short_date(day)
-            }),
+            date_label: format_short_date(day).into(),
             mood: *m,
             mood_label: SharedString::from(if *m > 0 { mood_name(*m) } else { "Note" }),
             note: SharedString::from(text.as_str()),
@@ -991,6 +1012,40 @@ fn sync_reflections(window: &MainWindow, state: &AppState) {
     note_history.sort_by_key(|i| !i.pinned);
     window.set_note_history(ModelRc::new(VecModel::from(note_history)));
 }
+fn greeting(minutes: i32) -> &'static str {
+    match minutes {
+        0..=719 => "Good morning",
+        720..=1019 => "Good afternoon",
+        _ => "Good evening",
+    }
+}
+
+/// The detail calendar shares the Stats rules for weekly and monthly quotas.
+fn habit_info_days(habit: &Habit, today: i64) -> Vec<HabitInfoDay> {
+    (today - 29..=today)
+        .map(|day| {
+            let status = if habit.is_skipped_on(day) {
+                2
+            } else if habit.is_completed_today(day) {
+                3
+            } else if !habit.is_due_on(day) {
+                0
+            } else if day == today {
+                4
+            } else if stats::habit_day_status(std::slice::from_ref(habit), day, today).1 > 0 {
+                1
+            } else {
+                2
+            };
+            HabitInfoDay {
+                day_num: format_epoch_day_parts(day).2.to_string().into(),
+                status,
+                is_today: day == today,
+            }
+        })
+        .collect()
+}
+
 fn sync_ui(window: &MainWindow, state: &mut AppState) {
     sync_options(window, state);
     window.set_save_error(state.unsaved || state.blocked);
@@ -1003,28 +1058,26 @@ fn sync_ui(window: &MainWindow, state: &mut AppState) {
     }
     let today = today_epoch_day();
     let sel_day = state.selected_day;
-    let (sel_y, sel_m, _sel_d) = format_epoch_day_parts(sel_day);
+    let (sel_y, sel_m, sel_d) = format_epoch_day_parts(sel_day);
     let sel_month_name = MONTHS
         .get((sel_m.saturating_sub(1)) as usize)
         .copied()
         .unwrap_or("Month");
-    window.set_today_date(SharedString::from(if sel_day == today {
-        let name = state.extra.user_name.trim();
-        if name.is_empty() {
-            "Today".to_string()
-        } else {
-            format!(
-                "{}, {name}",
-                match local_minutes() {
-                    0..=719 => "Morning",
-                    720..=1019 => "Afternoon",
-                    _ => "Evening",
-                }
-            )
-        }
-    } else {
-        format!("{sel_month_name} {sel_y}")
-    }));
+    let weekday = [
+        "Monday",
+        "Tuesday",
+        "Wednesday",
+        "Thursday",
+        "Friday",
+        "Saturday",
+        "Sunday",
+    ][weekday_mon_index(sel_day)];
+    window.set_today_date(
+        format!("{weekday} · {sel_d} {}", MONTHS_SHORT[sel_m as usize - 1])
+            .to_uppercase()
+            .into(),
+    );
+    window.set_greeting(greeting(local_minutes()).into());
     window.set_user_name(SharedString::from(state.extra.user_name.as_str()));
     window.set_default_tab(state.extra.default_tab);
     window.set_week_start_sun(state.extra.week_start_sun);
@@ -1044,7 +1097,7 @@ fn sync_ui(window: &MainWindow, state: &mut AppState) {
         state.extra.daily_summary_hour
     ))));
     window.set_last_backup_label(SharedString::from(state.last_backup_label.as_str()));
-    window.set_selected_date_sub(SharedString::from(format_short_date(sel_day)));
+    window.set_selected_date_sub(SharedString::from(format!("{sel_month_name} {sel_y}")));
     window.set_manual_dark(state.dark_mode);
     window.set_active_filter(state.active_filter);
     window.set_category_filter(state.category_filter);
@@ -1287,6 +1340,7 @@ fn android_main(app: slint::android::AndroidApp) {
                 if now != minute {
                     minute = now;
                     w.set_now_time_label(local_time_label().into());
+                    w.set_greeting(greeting(local_minutes()).into());
                     if st.selected_day == st.last_today && !st.group_by_slot {
                         sync_timeline(&w, &mut st);
                     }
@@ -2296,25 +2350,7 @@ fn android_main(app: slint::android::AndroidApp) {
                     pick_color_id(&h.title)
                 };
 
-                let mut days_vec = Vec::with_capacity(30);
-                for offset in (0..30).rev() {
-                    let day = today - offset;
-                    let (_, _, dom) = format_epoch_day_parts(day);
-                    let status = if h.is_completed_today(day) {
-                        3
-                    } else if h.is_skipped_on(day) {
-                        2
-                    } else if h.is_due_on(day) {
-                        1
-                    } else {
-                        0
-                    };
-                    days_vec.push(HabitInfoDay {
-                        day_num: SharedString::from(format!("{dom}")),
-                        status,
-                        is_today: offset == 0,
-                    });
-                }
+                let days_vec = habit_info_days(&h, today);
 
                 let cur_streak = h.current_streak_with_freeze(today, freeze);
                 let best_streak = h.streaks(h.created, today, freeze).1;
@@ -2959,6 +2995,27 @@ mod tests {
     }
 
     #[test]
+    fn info_calendar_distinguishes_missed_rest_pending_and_done() {
+        let today = days_from_civil(2026, 12, 23);
+        let mut h = sample_habit(1, 0, 2);
+        h.created = today - 3;
+        h.progress.extend([(today - 3, 2), (today - 1, 1)]);
+        h.skipped.insert(today - 2);
+        let days = habit_info_days(&h, today);
+        assert_eq!(days.len(), 30);
+        assert_eq!(days[0].day_num.as_str(), "24");
+        assert_eq!(
+            days[25..].iter().map(|d| d.status).collect::<Vec<_>>(),
+            [0, 3, 2, 1, 4]
+        );
+        assert!(days[29].is_today);
+        h.progress.insert(today, 2);
+        assert_eq!(habit_info_days(&h, today)[29].status, 3);
+        h.freq = 2;
+        assert_eq!(habit_info_days(&h, today)[28].status, 2);
+    }
+
+    #[test]
     fn date_roundtrip_and_leap_years() {
         let cases = [(1970, 1, 1), (2000, 2, 29), (2024, 2, 29), (2026, 12, 13)];
         for (y, m, d) in cases {
@@ -2981,6 +3038,25 @@ mod tests {
         assert_eq!(calc_percent(20, 28), 71); // 71.43% -> 71%
         assert_eq!(calc_percent(14, 14), 100);
         assert_eq!(calc_percent(5, 0), 0);
+    }
+
+    #[test]
+    fn journal_week_stays_stable_across_month_and_year_boundaries() {
+        let today = days_from_civil(2027, 1, 2);
+        let week = journal_days(today, today);
+        assert_eq!(format_epoch_day(*week.start()), "2026-12-27");
+        for day in week.clone() {
+            assert_eq!(journal_days(day, today), week);
+        }
+        assert_eq!(journal_days(today - 7, today), today - 13..=today - 7);
+    }
+
+    #[test]
+    fn greeting_and_time_are_single_line() {
+        assert_eq!(greeting(719), "Good morning");
+        assert_eq!(greeting(720), "Good afternoon");
+        assert_eq!(greeting(1020), "Good evening");
+        assert_eq!(format_12h_inline("20:30").to_uppercase(), "8:30 PM");
     }
 
     #[test]

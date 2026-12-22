@@ -253,6 +253,20 @@ impl AndroidWindowAdapter {
         })
     }
 
+    // Keep portrait phone layouts close to the 390 logical-pixel design.
+    // Preserve Android density on narrow windows, tablets and in landscape.
+    // Using the window scale also keeps pointer and keyboard coordinates aligned.
+    fn phone_scale(&self) -> f32 {
+        let config = self.app.config();
+        let density = config.density().map(|dpi| dpi as f32 / 160.0).unwrap_or(1.0);
+        let width = config.screen_width_dp().unwrap_or_default();
+        if (391..540).contains(&width) && config.screen_height_dp().unwrap_or_default() > width {
+            density * (width as f32 / 390.0).min(1.25)
+        } else {
+            density
+        }
+    }
+
     pub fn process_event(&self, event: &PollEvent<'_>) -> Result<ControlFlow<()>, PlatformError> {
         let queue = std::mem::take(&mut *self.event_queue.lock().unwrap());
         for e in queue {
@@ -268,8 +282,7 @@ impl AndroidWindowAdapter {
                 if let Some(w) = self.app.native_window() {
                     let size = PhysicalSize { width: w.width() as u32, height: w.height() as u32 };
 
-                    let scale_factor =
-                        self.app.config().density().map(|dpi| dpi as f32 / 160.0).unwrap_or(1.0);
+                    let scale_factor = self.phone_scale();
 
                     if (scale_factor - self.window.scale_factor()).abs() > f32::EPSILON {
                         self.window.dispatch_event_with_result(
@@ -319,8 +332,7 @@ impl AndroidWindowAdapter {
                 self.window.dispatch_event_with_result(WindowEvent::WindowActiveChanged(false))?;
             }
             PollEvent::Main(MainEvent::ConfigChanged { .. }) => {
-                let scale_factor =
-                    self.app.config().density().map(|dpi| dpi as f32 / 160.0).unwrap_or(1.0);
+                let scale_factor = self.phone_scale();
 
                 if (scale_factor - self.window.scale_factor()).abs() > f32::EPSILON {
                     self.window.dispatch_event_with_result(WindowEvent::ScaleFactorChanged {

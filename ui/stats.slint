@@ -12,7 +12,7 @@ import {
 } from "./theme.slint";
 
 component BentoCard inherits Rectangle {
-    background: Theme.surface;
+    background: Theme.card;
     border-radius: 22px;
     border-width: 1px;
     border-color: Theme.border;
@@ -28,6 +28,8 @@ export component StatsView inherits ScrollView {
     in property <[CategoryStatItem]> category-stats;
     in property <int> current-streak;
     in property <bool> dark-mode;
+    in property <int> active-days;
+    in property <string> review-summary;
     in property <[int]> activity-grid;
     in property <[TrendMetric]> insights;
     in-out property <string> range-message;
@@ -59,11 +61,14 @@ export component StatsView inherits ScrollView {
     callback prev-month();
     callback select-calendar-date(string);
     callback set-graph-days(int);
-    callback share-stats();
+
     callback use-range(string, string);
     callback weekly-review();
 
     property <int> section: 0;
+    property <bool> detailed: false;
+    property <bool> dates-open: false;
+    changed weekly-bars => { root.selected-bar-idx = -1; }
     property <int> selected-bar-idx: -1;
     property <int> selected-mood-idx: -1;
     property <length> last-stats-y: 0px;
@@ -108,15 +113,15 @@ export component StatsView inherits ScrollView {
     VerticalLayout {
         width: parent.visible-width;
         alignment: start;
-        spacing: 11px;
+        spacing: 12px;
         padding-top: 0px;
         padding-bottom: 116px;
 
         // Single-line capsule segmented tabs (Overview | Month | Trends)
         Rectangle {
-            height: 38px;
-            border-radius: 19px;
-            background: Theme.surface-muted;
+            height: 36px;
+            border-radius: 18px;
+            background: root.dark-mode ? #202028 : Theme.surface-muted;
             border-width: 1px;
             border-color: Theme.border;
 
@@ -126,9 +131,9 @@ export component StatsView inherits ScrollView {
                 x: 3px + parent.tab-w * root.section;
                 y: 3px;
                 width: parent.tab-w;
-                height: 32px;
-                border-radius: 16px;
-                background: Theme.surface;
+                height: 30px;
+                border-radius: 15px;
+                background: root.dark-mode ? Theme.bg : Theme.surface;
                 border-width: 1px;
                 border-color: Theme.border;
                 animate x { duration: Theme.reduced ? 0ms : 220ms; easing: cubic-bezier(0.22, 1, 0.36, 1); }
@@ -136,7 +141,7 @@ export component StatsView inherits ScrollView {
 
             HorizontalLayout {
                 padding: 3px;
-                for lbl[idx] in ["Overview", "Month", "Trends"] : Rectangle {
+                for lbl[idx] in ["Overview", "Month", root.detailed ? "Insights" : "Trends"] : Rectangle {
                     horizontal-stretch: 1;
                     background: transparent;
                     Text {
@@ -151,17 +156,21 @@ export component StatsView inherits ScrollView {
                         accessible-role: button;
                         accessible-checked: root.section == idx;
                         accessible-label: lbl + " tab";
-                        clicked => { root.section = idx; }
+                        clicked => {
+                            if idx == 2 && root.section == 2 { root.detailed = !root.detailed; root.content-y = 0px; }
+                            else { root.detailed = false; root.section = idx; }
+                        }
                     }
                 }
             }
         }
 
-        // Compact Date Range Chips + Share icon on Overview
-        if root.section == 0 : HorizontalLayout {
-            height: 28px;
-            spacing: 8px;
+        // Overview date range
+        if root.section == 0 || (root.section == 2 && root.detailed) : HorizontalLayout {
+            height: root.section == 2 ? 62px : 28px;
+            spacing: 6px;
             alignment: space-between;
+            padding-top: root.section == 2 ? 16px : 0px;
 
             HorizontalLayout {
                 spacing: 8px;
@@ -172,17 +181,17 @@ export component StatsView inherits ScrollView {
                     { label: "All", days: 0 },
                 ] : Rectangle {
                     height: 28px;
-                    width: rc-txt.preferred-width + 22px;
+                    width: rc-txt.preferred-width + (root.width < 340px ? 14px : 22px);
                     border-radius: 14px;
                     background: root.graph-days == opt.days
-                        ? Theme.accent-green.with-alpha(root.dark-mode ? 0.20 : 0.14)
+                        ? Theme.accent.with-alpha(root.dark-mode ? 0.20 : 0.14)
                         : Theme.surface;
                     border-width: 1px;
-                    border-color: root.graph-days == opt.days ? Theme.accent-green : Theme.border;
+                    border-color: root.graph-days == opt.days ? Theme.accent : Theme.border;
                     rc-txt := Text {
                         text: opt.label;
                         color: root.graph-days == opt.days
-                            ? (root.dark-mode ? Theme.accent-green.brighter(20%) : Theme.accent-green.darker(40%))
+                            ? Theme.accent-text
                             : Theme.text-muted;
                         font-size: 11px;
                         font-weight: root.graph-days == opt.days ? 700 : 600;
@@ -193,36 +202,33 @@ export component StatsView inherits ScrollView {
                         accessible-role: button;
                         accessible-checked: root.graph-days == opt.days;
                         accessible-label: opt.label + " range";
-                        clicked => { root.set-graph-days(opt.days); }
+                        clicked => { root.dates-open = false; root.set-graph-days(opt.days); }
                     }
                 }
             }
 
-            Rectangle {
-                width: 28px; height: 28px; border-radius: 14px;
-                background: Theme.surface;
-                border-width: 1px; border-color: Theme.border;
-                Path {
-                    width: 14px; height: 14px; x: 7px; y: 7px;
-                    viewbox-width: 24; viewbox-height: 24;
-                    commands: "M 12 3 V 15 M 7 8 L 12 3 L 17 8 M 5 19 H 19";
-                    stroke: Theme.text-secondary;
-                    stroke-width: 2px;
-                    stroke-line-cap: round;
-                    stroke-line-join: round;
-                    fill: transparent;
+            if root.section == 2 : ChoiceChip {
+                label: "Dates"; active: root.dates-open || root.graph-days == -1;
+                clicked => { root.dates-open = !root.dates-open; }
+            }
+        }
+        if root.section == 2 && root.detailed && root.dates-open : BentoCard {
+            VerticalLayout {
+                padding: 12px; spacing: 8px;
+                Text { text: "From / to (YYYY-MM-DD)"; color: Theme.text-secondary; font-size: 12px; }
+                HorizontalLayout {
+                    spacing: 8px;
+                    from := TextInput { accessible-label: "Start date"; single-line: true; color: Theme.text-primary; font-size: 12px; horizontal-stretch: 1; }
+                    to := TextInput { accessible-label: "End date"; single-line: true; color: Theme.text-primary; font-size: 12px; horizontal-stretch: 1; }
+                    ChoiceChip { label: "Apply"; active: true; clicked => { root.use-range(from.text, to.text); } }
                 }
-                TouchArea {
-                    accessible-role: button;
-                    accessible-label: "Share habit report";
-                    clicked => { root.share-stats(); }
-                }
+                Text { text: root.range-message; color: Theme.text-muted; font-size: 11px; wrap: word-wrap; }
             }
         }
 
         // ==================== TAB 0: OVERVIEW (Bento Analytics Studio) ====================
         if root.section == 0 : HorizontalLayout {
-            height: 148px;
+            height: 160px;
             spacing: 10px;
 
             // Left Hero Card: Big Sunset Completion Ring + delta pill
@@ -236,7 +242,7 @@ export component StatsView inherits ScrollView {
                     HorizontalLayout {
                         alignment: center;
                         ring := Rectangle {
-                            width: 84px; height: 84px;
+                            width: 90px; height: 90px;
                             property <int> pct: Math.min(100, Math.max(0, root.period-rate));
                             property <float> ang: self.pct * 3.6;
                             property <float> ex: 42 + 34 * Math.sin(self.ang * 1deg);
@@ -244,24 +250,24 @@ export component StatsView inherits ScrollView {
                             property <int> lg: self.pct > 50 ? 1 : 0;
 
                             Path {
-                                width: 84px; height: 84px; viewbox-width: 84; viewbox-height: 84;
+                                width: 90px; height: 90px; viewbox-width: 84; viewbox-height: 84;
                                 commands: "M 42 8 A 34 34 0 1 1 41.99 8 Z";
                                 stroke: Theme.border;
                                 stroke-width: 8px;
                                 fill: transparent;
                             }
                             if ring.pct > 0 && ring.pct < 100 : Path {
-                                width: 84px; height: 84px; viewbox-width: 84; viewbox-height: 84;
+                                width: 90px; height: 90px; viewbox-width: 84; viewbox-height: 84;
                                 commands: "M 42 8 A 34 34 0 " + ring.lg + " 1 " + ring.ex + " " + ring.ey;
-                                stroke: Theme.accent-green;
+                                stroke: Theme.accent;
                                 stroke-width: 8px;
                                 stroke-line-cap: round;
                                 fill: transparent;
                             }
                             if ring.pct >= 100 : Path {
-                                width: 84px; height: 84px; viewbox-width: 84; viewbox-height: 84;
+                                width: 90px; height: 90px; viewbox-width: 84; viewbox-height: 84;
                                 commands: "M 42 8 A 34 34 0 1 1 41.99 8 Z";
-                                stroke: Theme.accent-green;
+                                stroke: Theme.accent;
                                 stroke-width: 8px;
                                 fill: transparent;
                             }
@@ -313,12 +319,12 @@ export component StatsView inherits ScrollView {
                         spacing: 4px;
                         HorizontalLayout {
                             spacing: 6px; alignment: start;
-                            Rectangle { width: 8px; height: 8px; y: 3px; border-radius: 4px; background: Theme.accent-green; }
+                            Rectangle { width: 8px; height: 8px; y: 3px; border-radius: 4px; background: Theme.warm; }
                             Text { text: "STREAK"; color: Theme.text-muted; font-size: 9.5px; font-weight: 700; }
                         }
                         Text {
                             text: root.current-streak + (root.current-streak == 1 ? " day" : " days");
-                            color: Theme.dark-mode ? Theme.accent-green.brighter(18%) : Theme.accent-green.darker(35%);
+                            color: Theme.warm-text;
                             font-size: 20px;
                             font-weight: 800;
                             overflow: elide;
@@ -369,10 +375,10 @@ export component StatsView inherits ScrollView {
                         height: 22px;
                         width: ps-txt.preferred-width + 16px;
                         border-radius: 11px;
-                        background: Theme.accent-green.with-alpha(root.dark-mode ? 0.18 : 0.14);
+                        background: Theme.surface-muted;
                         ps-txt := Text {
                             text: root.period-summary-label;
-                            color: root.dark-mode ? Theme.accent-green.brighter(20%) : Theme.accent-green.darker(40%);
+                            color: Theme.text-primary;
                             font-size: 9.5px;
                             font-weight: 700;
                             horizontal-alignment: center;
@@ -382,7 +388,7 @@ export component StatsView inherits ScrollView {
                 }
 
                 comp-chart := Rectangle {
-                    height: 98px;
+                    height: 92px;
                     property <int> count: root.weekly-bars.length;
                     property <length> pad-top: 8px;
                     property <length> plot-h: 66px;
@@ -418,7 +424,7 @@ export component StatsView inherits ScrollView {
                             viewbox-width: Math.max(1, comp-chart.vw);
                             viewbox-height: Math.max(1, comp-chart.vh);
                             commands: "M " + parent.x1 + " " + parent.by + " L " + parent.x1 + " " + parent.y1 + " L " + parent.x2 + " " + parent.y2 + " L " + parent.x2 + " " + parent.by + " Z";
-                            fill: @linear-gradient(180deg, Theme.accent-green.with-alpha(root.dark-mode ? 0.24 : 0.18) 0%, Theme.accent-green.with-alpha(0.01) 100%);
+                            fill: @linear-gradient(180deg, Theme.accent.with-alpha(root.dark-mode ? 0.24 : 0.18) 0%, Theme.accent.with-alpha(0.01) 100%);
                             stroke: transparent;
                         }
                         Path {
@@ -427,7 +433,7 @@ export component StatsView inherits ScrollView {
                             viewbox-width: Math.max(1, comp-chart.vw);
                             viewbox-height: Math.max(1, comp-chart.vh);
                             commands: "M " + parent.x1 + " " + parent.y1 + " L " + parent.x2 + " " + parent.y2;
-                            stroke: Theme.accent-green;
+                            stroke: Theme.accent;
                             stroke-width: 2.6px;
                             stroke-line-cap: round;
                             stroke-line-join: round;
@@ -440,7 +446,7 @@ export component StatsView inherits ScrollView {
                             : (comp-chart.dot-pad + (comp-chart.width - comp-chart.dot-pad * 2) * bi / (comp-chart.count - 1));
                         property <length> cy: comp-chart.pad-top + comp-chart.plot-h * (100 - Math.min(100, Math.max(0, bar.percent))) / 100;
                         property <bool> show-lbl: comp-chart.count <= 7 || bi == 0 || bi == comp-chart.count - 1 || bar.is-today || Math.mod(bi, comp-chart.stride) == 0;
-                        property <length> ds: bar.is-today ? 10px : (comp-chart.count <= 7 ? 8px : 5px);
+                        property <length> ds: bar.is-today ? 10px : (comp-chart.count <= 7 ? 12px : 6px);
 
                         x: self.cx - 14px; y: 0; width: 28px; height: parent.height;
                         background: transparent;
@@ -450,9 +456,16 @@ export component StatsView inherits ScrollView {
                             y: parent.cy - parent.ds / 2;
                             width: parent.ds; height: parent.ds;
                             border-radius: parent.ds / 2;
-                            background: Theme.accent-green;
+                            background: Theme.accent;
                             border-width: 1.5px;
                             border-color: Theme.surface;
+                        }
+                        TouchArea {
+                            width: Math.min(40px, comp-chart.width / Math.max(1,comp-chart.count));
+                            clicked => {
+                                root.selected-bar-idx = root.selected-bar-idx == bi ? -1 : bi;
+                                root.selected-bar-label = bar.date-str + " · " + bar.done-count + "/" + bar.due-count + " done · " + bar.percent + "%";
+                            }
                         }
                         if self.show-lbl : Text {
                             x: -4px; y: comp-chart.pad-top + comp-chart.plot-h + 10px;
@@ -466,6 +479,9 @@ export component StatsView inherits ScrollView {
                         }
                     }
                 }
+                if root.selected-bar-idx >= 0 : Text {
+                    text: root.selected-bar-label; font-size: 12px; color: Theme.text-secondary; horizontal-alignment: center;
+                }
             }
         }
 
@@ -473,11 +489,11 @@ export component StatsView inherits ScrollView {
         if root.section == 0 && root.category-stats.length > 0 : BentoCard {
             VerticalLayout {
                 padding: 14px;
-                spacing: 10px;
+                spacing: 7px;
                 Text { text: "Categories"; color: Theme.text-primary; font-size: 14.5px; font-weight: 700; }
 
                 for cat in root.category-stats : VerticalLayout {
-                    spacing: 5px;
+                    spacing: 3px;
                     HorizontalLayout {
                         alignment: space-between;
                         Text { text: cat.label; color: Theme.text-secondary; font-size: 11.5px; font-weight: 600; }
@@ -528,16 +544,16 @@ export component StatsView inherits ScrollView {
         if root.section == 1 : BentoCard {
             VerticalLayout {
                 padding: 14px;
-                spacing: 10px;
+                spacing: 7px;
                 HorizontalLayout {
                     alignment: space-between;
                     Text { text: "Monthly rate"; color: Theme.text-secondary; font-size: 13px; font-weight: 700; vertical-alignment: center; }
                     Rectangle {
                         height: 22px; width: mr-txt.preferred-width + 18px; border-radius: 11px;
-                        background: Theme.accent-green.with-alpha(root.dark-mode ? 0.20 : 0.14);
+                        background: Theme.surface-muted;
                         mr-txt := Text {
                             text: root.month-rate + "%";
-                            color: root.dark-mode ? Theme.accent-green.brighter(20%) : Theme.accent-green.darker(40%);
+                            color: Theme.text-primary;
                             font-size: 11px; font-weight: 800;
                             horizontal-alignment: center; vertical-alignment: center;
                         }
@@ -577,56 +593,81 @@ export component StatsView inherits ScrollView {
                 HorizontalLayout {
                     alignment: space-between;
                     Text { text: root.selected-day-label; color: Theme.text-primary; font-size: 13.5px; font-weight: 700; vertical-alignment: center; overflow: elide; }
-                }
-                for item in root.cal-day-habits : HorizontalLayout {
-                    spacing: 10px;
-                    height: 30px;
-                    Rectangle {
-                        width: 8px; height: 8px; border-radius: 4px; y: 11px;
-                        background: item.completed ? #22c55e : #ef4444;
+                    if root.selected-cal-date != "" : ChoiceChip {
+                        label: "Edit"; active: true;
+                        clicked => { root.open-calendar-date(root.selected-cal-date); }
                     }
-                    Text { horizontal-stretch: 1; text: item.title; color: Theme.text-primary; font-size: 12.5px; font-weight: 600; vertical-alignment: center; overflow: elide; }
-                    Text { horizontal-stretch: 0; horizontal-alignment: right; text: item.status; color: item.completed ? #22c55e : #ef4444; font-size: 10.5px; font-weight: 700; vertical-alignment: center; }
-                    TouchArea { clicked => { root.edit-checkin(item.id); } }
+                }
+                for item in root.cal-day-habits : Rectangle {
+                    height: 26px;
+                    HorizontalLayout {
+                        spacing: 10px;
+                        height: 26px;
+                        Rectangle {
+                            width: 8px; height: 8px; border-radius: 4px; y: 11px;
+                            background: item.skipped ? Theme.text-muted : item.completed ? Theme.success : Theme.accent-red;
+                        }
+                        Text { horizontal-stretch: 1; text: item.title; color: Theme.text-primary; font-size: 12.5px; font-weight: 600; vertical-alignment: center; overflow: elide; }
+                        Text { horizontal-stretch: 0; horizontal-alignment: right; text: item.status; color: item.skipped ? Theme.text-muted : item.completed ? Theme.success-text : Theme.error-text; font-size: 10.5px; font-weight: 700; vertical-alignment: center; }
+                    }
+                    TouchArea { accessible-role: button; accessible-label: "Edit " + item.title; clicked => { root.edit-checkin(item.id); } }
                 }
             }
         }
 
         // ==================== TAB 2: TRENDS (Heatmap + Mood Flow + Weekly Review) ====================
-        if root.section == 2 && root.activity-grid.length > 0 : BentoCard {
+        if root.section == 2 && root.activity-grid.length > 0 : activity := BentoCard {
+            // Trends wraps the same 52 weeks into two bands on phones.
+            // Insights and wide layouts have room for one continuous strip.
+            property <int> columns: root.detailed || self.width >= 650px ? 52 : 26;
+            property <length> tile-size: Math.clamp(7px, (self.width - 32px - 50px) / 26, 11px);
+            property <color> empty: root.dark-mode ? #1c1c23 : #e4e4e7;
+            property <color> low: root.dark-mode ? #144228 : #b1e6c3;
+            property <color> medium: root.dark-mode ? #167640 : #62cf8b;
+            property <color> high: root.dark-mode ? #22c55e : #168044;
+            property <color> missed: root.dark-mode ? #991b1b : #fca5a5;
+
             VerticalLayout {
-                padding: 14px;
-                spacing: 10px;
+                padding: 16px;
+                spacing: 7px;
                 HorizontalLayout {
                     alignment: space-between;
                     Text { text: "Last 52 weeks"; color: Theme.text-primary; font-size: 14.5px; font-weight: 700; }
+                    Text { text: root.active-days + " active days"; color: Theme.text-muted; font-size: 11px; vertical-alignment: center; }
                 }
-                VerticalLayout {
+                for band in (activity.columns == 26 ? 2 : 1) : VerticalLayout {
                     spacing: 2px;
-                    for r in [0, 1, 2, 3, 4, 5, 6] : HorizontalLayout {
-                        spacing: 2px;
-                        for c in [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25] : Rectangle {
-                            property <int> v: (r * 26 + c) < root.activity-grid.length ? root.activity-grid[r * 26 + c] : 0;
+                    for day in 7 : HorizontalLayout {
+                        spacing: activity.columns == 26 ? 2px : 1px;
+                        for col in activity.columns : Rectangle {
+                            // Down a column, then across a band, oldest to newest.
+                            property <int> index: (band * activity.columns + col) * 7 + day;
+                            property <int> score: self.index < root.activity-grid.length
+                                ? root.activity-grid[self.index] : -1;
                             horizontal-stretch: 1;
-                            height: 10px;
-                            border-radius: 2.5px;
-                            background: self.v <= 0 ? (root.dark-mode ? #1c1c23 : #e4e4e7)
-                                : self.v < 50 ? #22c55e38
-                                : self.v < 80 ? #22c55e70
-                                : #22c55ec2;
+                            height: activity.tile-size;
+                            border-radius: Math.min(3px, self.width / 3);
+                            background: self.score == -2 ? Theme.text-muted
+                                : self.score == 0 ? activity.missed
+                                : self.score < 0 ? activity.empty
+                                : self.score < 50 ? activity.low
+                                : self.score < 80 ? activity.medium
+                                : activity.high;
                         }
                     }
                 }
                 HorizontalLayout {
-                    spacing: 10px;
+                    spacing: root.width < 345px ? 4px : 10px;
                     alignment: start;
                     for entry in [
-                        { label: "None", tint: root.dark-mode ? #1c1c23 : #e4e4e7 },
-                        { label: "<50%", tint: #22c55e38 },
-                        { label: "50-79%", tint: #22c55e70 },
-                        { label: "80%+", tint: #22c55ec2 },
+                        { label: "None", tint: activity.empty },
+                        { label: "Today", tint: Theme.text-muted },
+                        { label: "Missed", tint: activity.missed },
+                        { label: "<50%", tint: activity.low },
+                        { label: "50-79%", tint: activity.medium },
+                        { label: "80%+", tint: activity.high },
                     ] : HorizontalLayout {
-                        spacing: 4px;
+                        spacing: 3px;
                         Rectangle { width: 9px; height: 9px; y: 2px; border-radius: 2px; background: entry.tint; }
                         Text { text: entry.label; color: Theme.text-muted; font-size: 9px; font-weight: 600; }
                     }
@@ -641,7 +682,7 @@ export component StatsView inherits ScrollView {
                 spacing: 8px;
                 HorizontalLayout {
                     alignment: space-between;
-                    Text { text: "Mood flow"; color: Theme.text-primary; font-size: 14.5px; font-weight: 700; vertical-alignment: center; }
+                    Text { text: root.detailed ? "Mood history" : "Mood flow"; color: Theme.text-primary; font-size: 14.5px; font-weight: 700; vertical-alignment: center; }
                     if root.avg-mood-label != "" : Rectangle {
                         height: 22px; width: am-txt.preferred-width + 16px; border-radius: 11px;
                         background: #38bdf8.with-alpha(root.dark-mode ? 0.18 : 0.14);
@@ -654,13 +695,29 @@ export component StatsView inherits ScrollView {
                     }
                 }
 
+                if root.detailed && root.mood-total > 0 : VerticalLayout {
+                    spacing: 5px;
+                    HorizontalLayout {
+                        for m in [4,3,2,1] : Rectangle {
+                            width: parent.width * root.mood-counts[m - 1] / Math.max(1,root.mood-total);
+                            height: 7px; background: Theme.mood-color(m);
+                        }
+                    }
+                    HorizontalLayout {
+                        alignment: center; spacing: 10px;
+                        for m in [4,3,2,1] : Text {
+                            text: ["","Low","Okay","Good","Great"][m] + " " + root.mood-counts[m - 1];
+                            color: Theme.mood-text-color(m); font-size: 10px;
+                        }
+                    }
+                }
                 mf-chart := Rectangle {
-                    height: 124px;
+                    height: root.detailed ? 146px : 128px;
                     property <int> count: root.mood-bars.length;
                     property <length> label-w: 36px;
                     property <length> plot-w: Math.max(40px, self.width - self.label-w - 4px);
                     property <length> pad-top: 10px;
-                    property <length> plot-h: 86px;
+                    property <length> plot-h: root.detailed ? 96px : 86px;
                     property <length> dot-pad: self.count <= 7 ? 12px : 5px;
                     property <float> vw: self.plot-w / 1px;
                     property <float> vh: self.height / 1px;
@@ -722,6 +779,12 @@ export component StatsView inherits ScrollView {
                         }
                     }
                 }
+                if root.selected-mood-label != "" : Rectangle {
+                    height: 46px; border-radius: 10px; background: Theme.surface-muted;
+                    Text { x: 10px; width: parent.width - 20px; text: root.selected-mood-label;
+                        font-size: 11px; color: Theme.text-primary; overflow: elide; wrap: word-wrap; vertical-alignment: center; }
+                    TouchArea { clicked => { root.selected-mood-label = ""; } }
+                }
             }
         }
 
@@ -729,21 +792,21 @@ export component StatsView inherits ScrollView {
         if root.section == 2 : Rectangle {
             height: 70px;
             border-radius: 20px;
-            background: Theme.accent-green.with-alpha(root.dark-mode ? 0.16 : 0.12);
+            background: Theme.warm.with-alpha(root.dark-mode ? 0.16 : 0.12);
             border-width: 1px;
-            border-color: Theme.accent-green.with-alpha(0.55);
+            border-color: Theme.warm.with-alpha(0.55);
             HorizontalLayout {
                 padding-left: 18px; padding-right: 16px;
                 alignment: space-between;
                 VerticalLayout {
                     alignment: center; spacing: 2px;
                     Text { text: "Weekly review"; color: Theme.text-primary; font-size: 14.5px; font-weight: 700; }
-                    Text { text: "Reflect on wins, friction & next focus"; color: Theme.dark-mode ? Theme.accent-green.brighter(20%) : Theme.accent-green.darker(35%); font-size: 10.5px; font-weight: 500; }
+                    Text { text: root.review-summary; overflow: elide; color: Theme.success-text; font-size: 10.5px; font-weight: 500; }
                 }
                 Rectangle {
                     width: 62px; height: 32px; y: 19px; border-radius: 16px;
-                    background: Theme.accent-green;
-                    Text { text: "Open"; color: root.dark-mode ? #0b1416 : #ffffff; font-size: 11px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
+                    background: Theme.warm;
+                    Text { text: "Open"; color: Theme.on-accent; font-size: 11px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
                 }
             }
             TouchArea {
@@ -754,6 +817,21 @@ export component StatsView inherits ScrollView {
         }
 
         // Insights Rows
+        if root.section == 2 : BentoCard {
+            height: 54px;
+            HorizontalLayout {
+                padding-left: 16px; padding-right: 16px; spacing: 10px;
+                Rectangle { width: 9px; height: 9px; y: 22px; border-radius: 5px; background: #22c55e; }
+                Text { text: root.detailed ? "Back to Trends" : "Mood history & date range"; font-size: 12px;
+                    font-weight: 600; vertical-alignment: center; color: Theme.text-primary; horizontal-stretch: 1; }
+                Text { text: "›"; font-size: 18px; color: Theme.text-secondary; vertical-alignment: center; }
+            }
+            TouchArea {
+                accessible-role: button;
+                accessible-label: root.detailed ? "Back to Trends" : "Mood history and date range";
+                clicked => { root.detailed = !root.detailed; root.content-y = 0px; root.nav-hidden = false; }
+            }
+        }
         if root.section == 2 : VerticalLayout {
             spacing: 10px;
             for ins in root.insights : BentoCard {
@@ -762,7 +840,7 @@ export component StatsView inherits ScrollView {
                     HorizontalLayout {
                         spacing: 8px; alignment: space-between;
                         Text { text: ins.label; color: Theme.text-primary; font-size: 12.5px; font-weight: 700; }
-                        Text { text: ins.value; color: Theme.accent-green; font-size: 12.5px; font-weight: 800; }
+                        Text { text: ins.value; color: Theme.text-primary; font-size: 12.5px; font-weight: 800; }
                     }
                     Text { text: ins.detail; color: Theme.text-muted; font-size: 11px; wrap: word-wrap; }
                 }

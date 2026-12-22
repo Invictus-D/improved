@@ -71,6 +71,7 @@ pub(super) fn connect(window: &MainWindow, state: &Rc<RefCell<AppState>>) {
     let data = state.clone();
     window.on_save_habit_tool(move |action| {
         let Some(w) = weak.upgrade() else { return };
+        w.set_tool_success(false);
         let (id, day) = editor.get();
         let mut st = data.borrow_mut();
         let _transaction = begin_change(&mut st);
@@ -178,6 +179,7 @@ pub(super) fn connect(window: &MainWindow, state: &Rc<RefCell<AppState>>) {
         st.stats_dirty = true;
         if save_and_stamp(&mut st) {
             if w.get_habit_tool() == 2 {
+                w.set_tool_success(true);
                 w.set_tool_error("Target schedule saved.".into());
             } else {
                 w.set_habit_tool(0);
@@ -213,14 +215,11 @@ pub(super) fn connect(window: &MainWindow, state: &Rc<RefCell<AppState>>) {
         let (done, due) = (week..=(week + 6).min(today))
             .map(|day| daily(&st.habits, day))
             .fold((0, 0), |(a, b), (done, due)| (a + done, b + due));
-        w.set_tool_title(
-            format!(
-                "{} – {}",
-                format_short_date(week),
-                format_short_date(week + 6)
-            )
-            .into(),
-        );
+        let short = |day| {
+            let (_, m, d) = format_epoch_day_parts(day);
+            format!("{} {d}", MONTHS_SHORT[m as usize - 1])
+        };
+        w.set_tool_title(format!("{} – {}", short(week), short(week + 6)).into());
         w.set_tool_hint(format!("{done}/{due} scheduled check-ins").into());
         w.set_review_worked(answers[0].as_str().into());
         w.set_review_difficult(answers[1].as_str().into());
@@ -235,6 +234,7 @@ pub(super) fn connect(window: &MainWindow, state: &Rc<RefCell<AppState>>) {
     let data = state.clone();
     window.on_save_weekly_review(move || {
         let Some(w) = weak.upgrade() else { return };
+        w.set_tool_success(false);
         let answers = [
             w.get_review_worked(),
             w.get_review_difficult(),
@@ -256,8 +256,10 @@ pub(super) fn connect(window: &MainWindow, state: &Rc<RefCell<AppState>>) {
         } else {
             st.extra.options.weekly_reviews.insert(week, answers);
         }
+        st.stats_dirty = true;
         if save_and_stamp(&mut st) {
             w.set_review_edited(false);
+            w.set_tool_success(true);
             w.set_tool_error("Review saved.".into());
         } else {
             w.set_tool_error("Save failed. Retry when storage is available.".into());

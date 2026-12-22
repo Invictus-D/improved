@@ -134,6 +134,52 @@ fn reflection_keyboard_water_and_navigation() {
     tap(50., card_y);
     assert_eq!(requests.borrow().len(), 2);
 
+    // Check actual painted colors. Completion and hydration must not inherit
+    // the button accent, including when the water target has been reached.
+    let theme = ui.global::<Theme>();
+    let palette = [
+        [249, 115, 22],
+        [56, 189, 248],
+        [167, 139, 250],
+        [251, 113, 133],
+        [245, 158, 11],
+        [34, 197, 94],
+    ];
+    for dark in [false, true] {
+        ui.set_manual_dark(dark);
+        for (index, expected) in palette.into_iter().enumerate() {
+            theme.set_accent_index(index as i32);
+            render(800, 0);
+            time.set(time.get() + 400);
+            render(800, 0);
+            ui.window().request_redraw();
+            adapter.draw_if_needed(|r| {
+                r.render(&mut pixels, 390);
+            });
+            let rgb = |p: &slint::Rgb8Pixel| [p.r, p.g, p.b];
+            assert_eq!(rgb(&pixels[735 * 390 + 345]), expected);
+            let rows = pixels.as_chunks::<390>().0;
+            assert!(
+                rows[bar]
+                    .iter()
+                    .filter(|p| rgb(p) == [34, 184, 229])
+                    .count()
+                    > 200
+            );
+            assert!(rows[bar - 38..bar - 12].iter().any(|row| row[20..65]
+                .iter()
+                .filter(|p| rgb(p) == [34, 197, 94])
+                .count()
+                > 10));
+            assert!(rows[..bar - 50].iter().any(|row| row[25..55]
+                .iter()
+                .filter(|p| rgb(p) == [249, 115, 22])
+                .count()
+                > 5));
+        }
+    }
+    theme.set_accent_index(0);
+
     let gestures = Rc::new(RefCell::new(Vec::new()));
     let skipped = gestures.clone();
     ui.on_toggle_skip(move |id| skipped.borrow_mut().push((id, "skip")));
@@ -215,7 +261,7 @@ fn reflection_keyboard_water_and_navigation() {
         due_count: 8,
         rate: 75,
     }])));
-    ui.set_activity_grid(ModelRc::new(VecModel::from(vec![50; 371])));
+    ui.set_activity_grid(ModelRc::new(VecModel::from(vec![50; 364])));
     ui.set_weekly_bars(ModelRc::new(VecModel::from(vec![
         DailyBarItem {
             percent: 0,
@@ -238,11 +284,30 @@ fn reflection_keyboard_water_and_navigation() {
     ])));
     ui.set_mood_counts(ModelRc::new(VecModel::from(vec![1, 1, 2, 3])));
     ui.set_mood_total(7);
+    let preview_accent = std::env::var("PREVIEW_ACCENT")
+        .ok()
+        .and_then(|s| s.parse::<i32>().ok())
+        .unwrap_or(0)
+        .clamp(0, 5);
+    theme.set_accent_index(preview_accent);
     if let Some(dir) = std::env::var_os("STATS_PREVIEW_DIR") {
         ui.set_show_stats(true);
         ui.set_show_settings(false);
         ui.set_show_note_modal(false);
         ui.set_nav_hidden(false);
+        ui.set_active_days(286);
+        ui.set_review_summary("2 / 3 prompts completed · Dec 14–20".into());
+        ui.set_activity_grid(ModelRc::new(VecModel::from(
+            (0..364)
+                .map(|i| {
+                    if (i * 17) % 14 < 3 {
+                        -1
+                    } else {
+                        25 + (i * 29) % 76
+                    }
+                })
+                .collect::<Vec<_>>(),
+        )));
         ui.set_current_streak(12);
         ui.set_total_checkins(184);
         ui.set_period_rate(78);
@@ -397,6 +462,7 @@ fn reflection_keyboard_water_and_navigation() {
         tap(195., 114.);
         snap("stats-ui-month-dark.ppm", true);
         tap(315., 114.);
+        snap("stats-ui-trends-light.ppm", false);
         snap("stats-ui-trends-dark.ppm", true);
     }
     if let Some(dir) = std::env::var_os("MOOD_PREVIEW_DIR") {
@@ -433,8 +499,12 @@ fn reflection_keyboard_water_and_navigation() {
                 )
                 .collect::<Vec<_>>(),
         )));
-        ui.set_selected_mood_label("2026-12-18  ·  Good  ·  Evening walk felt refreshing".into());
+        if std::env::var_os("STATS_PREVIEW_DIR").is_none() {
+            tap(315., 114.);
+            render(800, 0);
+        }
         tap(315., 114.);
+        ui.set_selected_mood_label("2026-12-18  ·  Good  ·  Evening walk felt refreshing".into());
         for dark in [true, false] {
             ui.set_manual_dark(dark);
             render(800, 0);
@@ -478,6 +548,24 @@ fn reflection_keyboard_water_and_navigation() {
         tap(x, 114.);
     }
 
+    // Journal filters must reach the Rust model rather than only changing icon colors.
+    ui.set_show_stats(false);
+    ui.set_show_settings(false);
+    ui.set_show_note_modal(true);
+    let searches = Rc::new(Cell::new(0));
+    let events = searches.clone();
+    ui.on_search_notes(move || events.set(events.get() + 1));
+    render(800, 0);
+    tap(306., 73.);
+    assert!(ui.get_pinned_only());
+    tap(306., 73.);
+    assert!(!ui.get_pinned_only());
+    ui.set_note_query("walk".into());
+    render(800, 0);
+    assert!(searches.get() >= 3);
+    ui.set_note_query("".into());
+    ui.set_show_note_modal(false);
+    theme.set_accent_index(0);
     // Exercise the four destinations inside the split pill and the detached Add FAB.
     let reflected = Rc::new(Cell::new(false));
     let opened = reflected.clone();
@@ -538,6 +626,7 @@ fn reflection_keyboard_water_and_navigation() {
         .dispatch_event(platform::WindowEvent::PointerReleased { position, button });
     assert_eq!(saves.get(), 1);
     assert_eq!(ui.get_habit_tool(), 4);
+    theme.set_accent_index(preview_accent);
     if let Some(dir) = std::env::var_os("JOURNAL_PREVIEW_DIR") {
         ui.set_habit_tool(0);
         ui.set_show_stats(false);
@@ -545,6 +634,22 @@ fn reflection_keyboard_water_and_navigation() {
         ui.set_show_note_modal(true);
         ui.set_nav_hidden(false);
         ui.set_edit_mood(3);
+        ui.set_journal_count(14);
+        ui.set_journal_today("2026-12-22".into());
+        ui.set_journal_selected("2026-12-22".into());
+        ui.set_journal_month("December 2026".into());
+        ui.set_journal_week(ModelRc::new(VecModel::from(
+            [3, 1, 4, 2, 4, 3, 3]
+                .into_iter()
+                .enumerate()
+                .map(|(i, mood)| JournalDay {
+                    date: format!("2026-12-{}", 16 + i).into(),
+                    number: (16 + i).to_string().into(),
+                    letter: ["M", "T", "W", "T", "F", "S", "S"][i].into(),
+                    mood,
+                })
+                .collect::<Vec<_>>(),
+        )));
         ui.set_note_edit_date_label("TODAY".into());
         ui.set_prompt("What gave you energy today?".into());
         ui.set_edit_note_text(
@@ -616,7 +721,10 @@ fn reflection_keyboard_water_and_navigation() {
         ui.set_show_settings(false);
         ui.set_show_note_modal(false);
         ui.set_nav_hidden(false);
-        ui.set_today_date("Tue, 22 Dec".into());
+        ui.set_today_date("TUESDAY · 22 DEC".into());
+        ui.set_greeting("Good evening".into());
+        ui.set_is_viewing_today(true);
+        ui.set_user_name("Deepak".into());
         ui.set_selected_date_sub("Good evening, Deepak".into());
         ui.set_selected_done_count(6);
         ui.set_selected_total(8);
@@ -725,6 +833,11 @@ fn reflection_keyboard_water_and_navigation() {
         }
     }
     if let Some(dir) = std::env::var_os("WEEKLY_PREVIEW_DIR") {
+        ui.set_show_note_modal(false);
+        ui.set_show_stats(false);
+        ui.set_show_settings(true);
+        ui.set_settings_page(0);
+        ui.set_habit_tool(4);
         ui.set_tool_title("Dec 14 – Dec 20".into());
         ui.set_tool_hint("This week · Mon–Sun".into());
         ui.set_review_worked("Hit 5 morning walks and kept reading daily.".into());
@@ -752,10 +865,202 @@ fn reflection_keyboard_water_and_navigation() {
             .unwrap();
         }
     }
+    // The detail sheet should keep the calendar and edit action together on
+    // tall phones, independently of the selected habit and app colors.
+    ui.set_show_settings(false);
+    ui.set_show_stats(false);
+    ui.set_show_note_modal(false);
+    ui.set_habit_tool(0);
+    ui.set_info_habit_id(7);
+    ui.set_info_title("Morning walk".into());
+    ui.set_info_subtitle("Health · Daily · 6:30 AM".into());
+    ui.set_info_streak(4);
+    ui.set_info_best_streak(9);
+    ui.set_info_rate_30(75);
+    ui.set_info_total(82);
+    ui.set_info_freeze_on(true);
+    let today = days_from_civil(2026, 12, 23);
+    let mut habit = seed_habits(today - 26).remove(0);
+    for offset in 1..=26 {
+        if offset == 7 {
+            habit.skipped.insert(today - offset);
+        } else if offset % 5 != 0 {
+            habit.progress.insert(today - offset, 1);
+        }
+    }
+    ui.set_info_days(ModelRc::new(VecModel::from(habit_info_days(&habit, today))));
+    ui.set_show_habit_info(true);
+    let mut edit_y = 0;
+    for (height, dark, color) in [(960, true, 5), (800, false, 2), (800, true, 1)] {
+        theme.set_accent_index(2);
+        ui.set_info_color_id(color);
+        ui.set_manual_dark(dark);
+        render(height, 0);
+        time.set(time.get() + 500);
+        render(height, 0);
+        let mut frame = vec![slint::Rgb8Pixel::default(); 390 * height as usize];
+        ui.window().request_redraw();
+        adapter.draw_if_needed(|r| {
+            r.render(&mut frame, 390);
+        });
+        if let Some(dir) = std::env::var_os("INFO_PREVIEW_DIR") {
+            let mut bytes = format!("P6\n390 {height}\n255\n").into_bytes();
+            for p in &frame {
+                bytes.extend([p.r, p.g, p.b]);
+            }
+            std::fs::write(
+                PathBuf::from(dir).join(format!("insights-{height}-{dark}.ppm")),
+                bytes,
+            )
+            .unwrap();
+        }
+        let rows = frame.as_chunks::<390>().0;
+        let top = rows
+            .iter()
+            .position(|row| {
+                row.iter()
+                    .filter(|p| [p.r, p.g, p.b] == [167, 139, 250])
+                    .count()
+                    > 250
+            })
+            .expect("Edit habit action visible");
+        let legend = rows[..top]
+            .iter()
+            .rposition(|row| row.iter().any(|p| [p.r, p.g, p.b] == [239, 68, 68]))
+            .expect("Missed legend visible");
+        assert!(
+            (6..=18).contains(&(top - legend)),
+            "legend gap {}",
+            top - legend
+        );
+        edit_y = top + 20;
+    }
+    tap(195., edit_y as f32);
+    assert!(!ui.get_show_habit_info());
+    assert_eq!(gestures.borrow().last(), Some(&(7, "edit")));
+    check_journal_and_stats_models(&ui);
+
     ui.set_goal_count("350".into());
     assert_eq!(read_goal_count(&ui), Some(350));
     ui.set_goal_count("0".into());
     assert_eq!(read_goal_count(&ui), None);
     ui.set_goal_count("2.5".into());
     assert_eq!(read_goal_count(&ui), None);
+}
+
+// Run on the existing Slint test platform. No persistent storage or device data.
+fn check_journal_and_stats_models(ui: &MainWindow) {
+    use slint::Model;
+    let today = days_from_civil(2026, 12, 22);
+    let mut habits = seed_habits(today - 6);
+    habits.truncate(1);
+    habits[0].progress.extend([(today - 1, 1), (today, 1)]);
+    let mut state = AppState {
+        habits,
+        next_id: 2,
+        active_filter: 0,
+        category_filter: -1,
+        search_query: String::new(),
+        streak_cache: BTreeMap::new(),
+        dark_mode: true,
+        group_by_slot: true,
+        graph_days: 7,
+        selected_day: today,
+        last_today: today,
+        selected_cal_day: today,
+        note_edit_day: today,
+        cal_year: 2026,
+        cal_month: 12,
+        last_deleted: vec![],
+        stats_dirty: true,
+        daily_notes: BTreeMap::from([
+            (today - 30, (2, "November".into())),
+            (today - 1, (4, "Walked outside".into())),
+            (today, (3, "Read".into())),
+        ]),
+        haptics_enabled: false,
+        reminders_enabled: false,
+        water_reminders_enabled: false,
+        onboarding_done: true,
+        extra: ExtraPrefs::default(),
+        note_undo: None,
+        range: None,
+        last_backup_label: String::new(),
+        revision: 0,
+        restore: 0,
+        blocked: false,
+        unsaved: false,
+        new_days_mask: 127,
+        edit_days_mask: 127,
+        save_path: None,
+        toast_timer: None,
+        milestone_timer: None,
+        input_error_timer: None,
+        #[cfg(target_os = "android")]
+        android_app: None,
+    };
+    state.extra.options.pins.insert(today - 1);
+    state
+        .extra
+        .options
+        .weekly_reviews
+        .insert(today - 1, ["Walk".into(), String::new(), "Read".into()]);
+    ui.set_pinned_only(true);
+    ui.set_note_query("WALK".into());
+    sync_reflections(ui, &state);
+    assert_eq!(ui.get_journal_count(), 2);
+    assert_eq!(ui.get_note_history().row_count(), 1);
+    assert_eq!(ui.get_note_history().row_data(0).unwrap().mood, 4);
+    assert_eq!(ui.get_journal_week().row_count(), 7);
+    // The journal strip is anchored to the device date, not the fixture date.
+    let selected = ui.get_journal_selected();
+    let entry = ui
+        .get_journal_week()
+        .iter()
+        .find(|day| day.date == selected)
+        .expect("the selected date must be in the visible week");
+    assert_eq!(entry.mood, 3);
+    ui.set_show_stats(false);
+    stats::refresh(ui, &mut state, today, today);
+    assert_eq!(ui.get_current_streak(), 2);
+    assert!(state.stats_dirty);
+    ui.set_show_stats(true);
+    stats::refresh(ui, &mut state, today, today);
+    assert_eq!(ui.get_activity_grid().row_count(), 364);
+    assert_eq!(ui.get_activity_grid().row_data(356), Some(-1));
+    assert_eq!(ui.get_activity_grid().row_data(361), Some(0));
+    assert_eq!(ui.get_activity_grid().row_data(362), Some(100));
+    assert_eq!(ui.get_activity_grid().row_data(363), Some(100));
+    assert_eq!(ui.get_active_days(), 2);
+    assert_eq!(ui.get_period_rate(), 29);
+    assert_eq!(ui.get_mood_total(), 2);
+    assert_eq!(
+        ui.get_review_summary().as_str(),
+        "2 / 3 prompts completed · Dec 21–27"
+    );
+    assert_eq!(ui.get_cal_day_habits().row_count(), 1);
+    assert!(ui.get_cal_day_habits().row_data(0).unwrap().completed);
+
+    // Exercise both sides of the wrap and exclude the day before the window.
+    state.habits[0].created = today - 364;
+    state.habits[0].progress.clear();
+    for offset in [-1, 0, 181, 182, 363] {
+        state.habits[0].progress.insert(today - 363 + offset, 1);
+    }
+    for sunday_first in [true, false] {
+        state.extra.week_start_sun = sunday_first;
+        state.stats_dirty = true;
+        stats::refresh(ui, &mut state, today, today);
+        let grid = ui.get_activity_grid();
+        assert_eq!(grid.row_count(), 364);
+        assert_eq!(ui.get_active_days(), 4);
+        for index in 0..364 {
+            let expected = if matches!(index, 0 | 181 | 182 | 363) {
+                100
+            } else {
+                0
+            };
+            assert_eq!(grid.row_data(index), Some(expected), "day {index}");
+        }
+    }
 }

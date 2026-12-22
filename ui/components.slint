@@ -6,16 +6,16 @@ export component WeekDayPill inherits Rectangle {
     callback clicked();
 
     vertical-stretch: 0;
-    height: 66px;
+    height: 54px;
     border-radius: 16px;
     background: root.item.is-selected
-        ? Theme.accent-green.with-alpha(root.dark-mode ? 0.18 : 0.12)
+        ? Theme.accent.with-alpha(root.dark-mode ? 0.18 : 0.12)
         : (root.item.is-today
             ? (root.dark-mode ? #1e1e24 : #e4e4e7)
             : transparent);
     border-width: root.item.is-selected ? 1.5px : (root.item.is-today ? 1px : 0px);
     border-color: root.item.is-selected
-        ? Theme.accent-green.with-alpha(0.75)
+        ? Theme.accent.with-alpha(0.75)
         : (root.dark-mode ? #3f3f46 : #a1a1aa);
     drop-shadow-blur: 0px;
 
@@ -23,17 +23,17 @@ export component WeekDayPill inherits Rectangle {
     animate border-color { duration: Theme.reduced ? 0ms : 220ms; easing: cubic-bezier(0.22, 1, 0.36, 1); }
 
     VerticalLayout {
-        padding-top: 6px;
-        padding-bottom: 6px;
+        padding-top: 2px;
+        padding-bottom: 2px;
         padding-left: 2px;
         padding-right: 2px;
-        spacing: 3px;
+        spacing: 1px;
         alignment: center;
 
         Text {
             text: root.item.letter;
             color: root.item.is-selected
-                ? (root.dark-mode ? Theme.accent-green.brighter(20%) : Theme.accent-green.darker(45%))
+                ? Theme.accent-text
                 : Theme.text-muted;
             font-size: 10px;
             font-weight: 700;
@@ -92,7 +92,7 @@ export component TimelineRow inherits Rectangle {
     callback info();
 
     // Color matched per task icon via centralized Theme helpers
-    property <color> accent: Theme.habit-color(root.habit.color-id, root.habit.icon-id);
+    property <color> accent: root.habit.water ? Theme.water : Theme.habit-color(root.habit.color-id, root.habit.icon-id);
     property <color> accent-bg: root.habit.color-id < 0 && root.habit.icon-id == 8
         ? (root.dark-mode ? #ffffff20 : #09090b14)
         : root.accent.with-alpha(0.14);
@@ -103,10 +103,10 @@ export component TimelineRow inherits Rectangle {
         ? (root.dark-mode ? #ffffff36 : #09090b28)
         : root.accent.with-alpha(0.25);
 
-    property <length> row-top: root.habit.group-header != "" ? 26px : 0px;
+    property <length> row-top: root.habit.group-header != "" ? 28px : 0px;
 
     width: 100%;
-    height: root.row-top + root.card-height + (Theme.compact ? 6px : 12px) + (root.habit.is-last ? 125px : 0px); // extra 26px for optional group header
+    height: root.row-top + root.card-height + (Theme.compact ? 6px : 10px) + (root.habit.is-last ? 125px : 0px); // extra 26px for optional group header
     background: transparent;
 
     // Optional Group / Folder Header (MORNING / AFTERNOON / EVENING / ANYTIME)
@@ -243,24 +243,24 @@ export component TimelineRow inherits Rectangle {
         border-radius: 18px;
         background: card-touch.pressed
             ? (root.dark-mode ? #22222a : #ececef)
-            : Theme.surface;
+            : Theme.timeline-card;
         border-width: 1px;
         border-color: Theme.border;
 
         animate background { duration: Theme.reduced ? 0ms : 150ms; easing: cubic-bezier(0.22, 1, 0.36, 1); }
 
         // Left Circular Check-In / Multi-Step Progress Ring
-        property <length> base-ring: root.habit.target-count > 1 ? 34px : 28px;
+        property <length> base-ring: root.habit.target-count > 1 && !root.hydration ? 32px : 27px;
         property <length> ring-size: chk-touch.pressed ? (base-ring - 3px) : base-ring;
 
         Rectangle {
-            x: 16px + (base-ring - ring-size) / 2;
+            x: 13px + (base-ring - ring-size) / 2;
             y: (parent.height - ring-size) / 2;
             width: ring-size;
             height: ring-size;
             border-radius: ring-size / 2;
             background: root.habit.completed
-                ? root.accent
+                ? Theme.success
                 : (root.habit.target-count > 1 && root.habit.tap-count > 0
                     ? root.accent.with-alpha(root.dark-mode ? 0.20 : 0.14)
                     : transparent);
@@ -288,7 +288,7 @@ export component TimelineRow inherits Rectangle {
                 fill: transparent;
             }
 
-            if !root.habit.completed && !root.habit.skipped && root.habit.target-count > 1 : Text {
+            if !root.habit.completed && !root.habit.skipped && !root.hydration && root.habit.target-count > 1 : Text {
                 text: root.habit.target-count > 9 || root.habit.tap-count > 9
                     ? Math.floor(100 * root.habit.tap-count / root.habit.target-count) + "%"
                     : root.habit.tap-count + "/" + root.habit.target-count;
@@ -335,9 +335,9 @@ export component TimelineRow inherits Rectangle {
 
         // Title & clean muted subtitle (time · category/streak)
         VerticalLayout {
-            x: 62px;
+            x: 52px;
             y: 0;
-            width: parent.width - 78px;
+            width: parent.width - 68px;
             height: parent.height;
             alignment: center;
             spacing: 3px;
@@ -357,14 +357,14 @@ export component TimelineRow inherits Rectangle {
                 text: root.habit.status == 1 ? "Paused · Tap to resume" : root.habit.status == 2 ? "Archived · Tap to restore" : root.habit.skipped
                     ? "Skipped · Rest day"
                     : root.habit.water
-                        ? (root.habit.completed
-                            ? root.habit.tap-count + "/" + root.habit.target-count + " ml · Goal reached"
-                            : root.habit.tap-count + "/" + root.habit.target-count + " ml · +" + Math.max(250, root.habit.serving-ml) + " ml")
+                        ? (root.habit.target-count >= 1000
+                            ? (root.habit.tap-count / 1000) + "L / " + (root.habit.target-count / 1000) + "L"
+                            : root.habit.tap-count + "/" + root.habit.target-count + " ml")
+                            + (root.habit.completed ? " · Goal reached" : " · " + root.habit.category-label)
                     : (root.habit.time-label != "" ? root.habit.time-label + " · " : "")
                         + (root.habit.target-count > 1
                             ? root.habit.tap-count + "/" + root.habit.target-count + (" " + root.habit.unit)
-                            : root.habit.category-label)
-                        + (root.habit.streak > 0 ? " · " + root.habit.streak + "d" : "");
+                            : root.habit.category-label);
                 color: Theme.text-muted;
                 font-size: Theme.large ? 12.5px : 11px;
                 font-weight: 500;
@@ -376,7 +376,7 @@ export component TimelineRow inherits Rectangle {
 
     // Subtle slim progress line inside Water card
     if root.hydration : Rectangle {
-        x: 62px;
+        x: 52px;
         y: root.row-top + root.card-height - 6px;
         width: Math.max(0px, parent.width - 80px);
         height: 2.5px;
@@ -386,7 +386,7 @@ export component TimelineRow inherits Rectangle {
             x: 0; height: parent.height;
             width: parent.width * Math.min(1, root.habit.tap-count / Math.max(1, root.habit.target-count));
             border-radius: 1.5px;
-            background: root.habit.completed ? Theme.accent-green : #22b8e5;
+            background: Theme.water;
             animate width { duration: Theme.reduced ? 0ms : 360ms; easing: ease-out; }
         }
     }
@@ -477,7 +477,7 @@ export component SettingsToggleRow inherits Rectangle {
                 height: 26px;
                 border-radius: 13px;
                 background: root.checked
-                    ? Theme.accent-green
+                    ? Theme.accent
                     : (root.dark-mode ? #2c2c34 : #d4d4d8);
 
                 animate background { duration: Theme.reduced ? 0ms : 180ms; easing: cubic-bezier(0.22, 1, 0.36, 1); }
@@ -509,9 +509,9 @@ export component NavItem inherits Rectangle {
     in property <bool> active;
     in property <int> mood;
     callback clicked();
-    property <color> ink: active ? (Theme.dark-mode ? Theme.accent-green.brighter(20%) : Theme.accent-green.darker(55%)) : Theme.text-muted;
+    property <color> ink: active ? Theme.accent-text : Theme.text-muted;
     accessible-role: button;
-    accessible-label: root.label + (root.mood > 0 ? ", mood logged" : "");
+    accessible-label: root.label;
     accessible-checked: root.active;
     accessible-action-default => { root.clicked(); }
     border-radius: 26px;
@@ -526,12 +526,6 @@ export component NavItem inherits Rectangle {
         stroke-line-cap: round; stroke-line-join: round;
         animate width { duration: Theme.reduced ? 0ms : 110ms; }
         animate stroke { duration: Theme.reduced ? 0ms : 160ms; }
-    }
-    if root.mood > 0 : Rectangle {
-        x: parent.width/2 + 7px; y: 6px;
-        width: 9px; height: 9px; border-radius: 5px;
-        background: Theme.mood-color(root.mood);
-        border-width: 1.5px; border-color: Theme.surface;
     }
     Text {
         y: 35px; height: 16px; width: parent.width;
@@ -551,18 +545,18 @@ export component HeatTile inherits Rectangle {
     callback clicked();
 
     horizontal-stretch: 1;
-    height: 38px;
+    height: 35px;
     border-radius: 10px;
     background: !root.cell.in-month
         ? transparent
         : root.cell.level == 4 ? (root.dark-mode ? #7f1d1d88 : #fecaca)
-        : root.cell.level == 3 ? #22c55e8a
-        : root.cell.level == 2 ? #22c55e52
-        : root.cell.level == 1 ? #22c55e28
+        : root.cell.level == 3 ? #22c55eca
+        : root.cell.level == 2 ? #22c55e82
+        : root.cell.level == 1 ? #22c55e48
         : (root.dark-mode ? #1c1c20 : #e4e4e7);
     border-width: root.cell.in-month && (root.is-selected || root.cell.is-today) ? 2px : 0px;
     border-color: root.is-selected
-        ? #38bdf8
+        ? Theme.accent
         : (root.dark-mode ? #fafafa : #09090b);
 
     if root.cell.in-month : Text {

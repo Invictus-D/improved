@@ -17,6 +17,9 @@ export global Theme {
     // Core Palette
     out property <color> bg: root.dark-mode ? (root.amoled ? #000000 : #0e0e11) : #f8f7f5;
     out property <color> surface: root.dark-mode ? #151519 : #ffffff;
+    out property <color> card: root.dark-mode ? #16161c : root.surface;
+    out property <color> timeline-card: root.dark-mode ? #16161b : root.surface;
+    out property <color> dock: root.dark-mode ? #17171e : root.surface;
     out property <color> surface-modal: root.dark-mode ? #16161a : #ffffff;
     out property <color> surface-muted: root.dark-mode ? #202026 : #ececef;
     out property <color> surface-done: root.dark-mode ? #141418 : #f1f1f4;
@@ -28,17 +31,30 @@ export global Theme {
     out property <color> text-secondary: root.dark-mode ? #d4d4d8 : #27272a;
     out property <color> text-muted: root.dark-mode ? #a1a1aa : #52525b;
     out property <color> on-primary: root.dark-mode ? #09090b : #f8fafc;
-    // Dark: translucent glass pearl white | Light: crisp elevated ink charcoal
-    out property <color> selected-bg: root.dark-mode ? root.accent-green.with-alpha(0.24) : #18181b;
-    out property <color> selected-pressed: root.dark-mode ? #d9dfe862 : #27272a;
+    // Interactive selections use an accent tint in both themes.
+    out property <color> selected-bg: root.accent.with-alpha(root.dark-mode ? 0.24 : 0.18);
+    out property <color> selected-pressed: root.accent.with-alpha(root.dark-mode ? 0.34 : 0.28);
     out property <color> selected-border: transparent;
-    out property <color> selected-fg: root.dark-mode ? #fafafa : #fafafa;
+    out property <color> selected-fg: root.text-primary;
     out property <color> shadow-color: root.dark-mode ? #00000060 : #00000022;
 
-    // Semantic Status Colors (default accent 0 = Sunset Orange matching app icon)
-    out property <color> accent-green: root.accent-index == 1 ? #38bdf8
+    // User preference for interactive controls and primary highlights.
+    out property <color> accent: root.accent-index == 1 ? #38bdf8
         : root.accent-index == 2 ? #a78bfa : root.accent-index == 3 ? #fb7185
         : root.accent-index == 4 ? #f59e0b : root.accent-index == 5 ? #22c55e : #f97316;
+    out property <color> on-accent: #0b1416;
+    out property <color> accent-text: root.dark-mode ? root.accent.brighter(18%)
+        : root.accent-index == 1 ? #075985 : root.accent-index == 2 ? #5b21b6
+        : root.accent-index == 3 ? #9f1239 : root.accent-index == 4 ? #854d0e
+        : root.accent-index == 5 ? #166534 : #9a3412;
+
+    // Status colors stay independent of the selected accent and launcher icon.
+    out property <color> warm: #f97316;
+    out property <color> warm-text: root.dark-mode ? #fb923c : #9a3412;
+    out property <color> success: #22c55e;
+    out property <color> success-text: root.dark-mode ? #4ade80 : #166534;
+    out property <color> water: #22b8e5;
+    out property <color> error-text: root.dark-mode ? #fca5a5 : #991b1b;
     out property <color> accent-amber: #f59e0b;
     out property <color> accent-red: #ef4444;
 
@@ -264,7 +280,7 @@ export struct CategoryStatItem {
 
 export struct HabitInfoDay {
     day-num: string,
-    status: int, // 0=not due/off, 1=missed, 2=skipped/freeze, 3=done
+    status: int, // 0=not due/off, 1=missed, 2=skipped/rest, 3=done, 4=pending today
     is-today: bool,
 }
 
@@ -274,8 +290,11 @@ export struct DayHabitDetail {
     category: int,
     icon-id: int,
     completed: bool,
+    skipped: bool,
     status: string,
 }
+
+export struct JournalDay { date: string, letter: string, number: string, mood: int }
 
 export struct NoteHistoryItem {
     pinned: bool,

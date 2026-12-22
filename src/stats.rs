@@ -240,14 +240,15 @@ pub(super) fn refresh_selected_day(window: &MainWindow, state: &AppState, today:
     }
     let date_str = format_epoch_day(cd);
     let (done_total, due_total) = habit_day_status(&state.habits, cd, today);
+    let label = format_short_date(cd);
     let summary = if due_total == 0 {
         if cd == today {
-            format!("{date_str}  ·  Rest / pending")
+            format!("{label}  ·  Rest / pending")
         } else {
-            format!("{date_str}  ·  Rest day")
+            format!("{label}  ·  Rest day")
         }
     } else {
-        format!("{date_str}  ·  {done_total} / {due_total} completed")
+        format!("{label}  ·  {done_total}/{due_total} done")
     };
     window.set_selected_cal_date(SharedString::from(date_str));
     window.set_selected_day_label(SharedString::from(summary));
@@ -270,6 +271,7 @@ pub(super) fn refresh_selected_day(window: &MainWindow, state: &AppState, today:
                     pick_icon_id(&h.title, h.category)
                 },
                 completed,
+                skipped,
                 status: SharedString::from(format_day_habit_status(h, cd)),
             }
         })
@@ -435,7 +437,7 @@ fn build_mood_section(
         "No mood logs yet".to_string()
     } else {
         let avg = mood_sum as f32 / mood_cnt as f32;
-        format!("Avg: {} ({avg:.1}/4)", mood_name(avg.round() as i32))
+        format!("Avg · {}", mood_name(avg.round() as i32))
     };
     (items, avg_label, dist, mood_cnt)
 }
@@ -507,6 +509,13 @@ pub(super) fn refresh(window: &MainWindow, state: &mut AppState, today: i64, sel
     let (completed, selected_total) = daily(&state.habits, sel_day);
     window.set_selected_total(selected_total);
     window.set_selected_done_count(completed);
+    if state.stats_dirty {
+        window.set_current_streak(overall_current_streak(
+            &state.habits,
+            first_habit_day(&state.habits, today),
+            today,
+        ));
+    }
     let should_recompute_stats = window.get_show_stats() && state.stats_dirty;
     if !should_recompute_stats {
         return;
@@ -514,8 +523,7 @@ pub(super) fn refresh(window: &MainWindow, state: &mut AppState, today: i64, sel
     state.stats_dirty = false;
 
     let first_day = first_habit_day(&state.habits, today);
-    let current_streak = overall_current_streak(&state.habits, first_day, today);
-    window.set_current_streak(current_streak);
+
     window.set_total_checkins(state.habits.iter().map(|h| h.total_checkins() as i32).sum());
 
     refresh_calendar(window, state, today);
@@ -555,6 +563,24 @@ pub(super) fn refresh(window: &MainWindow, state: &mut AppState, today: i64, sel
 
     let (weekly_bars, default_bar_label) =
         build_completion_bars(state, &habit_buckets, habit_span, today);
+    if habit_span <= 7 {
+        if let Some(best) = weekly_bars
+            .iter()
+            .filter(|b| b.done_count > 0)
+            .max_by_key(|b| b.percent)
+        {
+            if let Some(day) = parse_epoch_day(&best.date_str) {
+                window.set_period_summary_label(
+                    format!(
+                        "Best · {} {}%",
+                        WEEKDAYS_SHORT[weekday_mon_index(day)],
+                        best.percent
+                    )
+                    .into(),
+                );
+            }
+        }
+    }
     window.set_weekly_bars(ModelRc::new(VecModel::from(weekly_bars)));
     window.set_selected_bar_label(SharedString::from(default_bar_label));
 
@@ -652,29 +678,47 @@ fn most_missed_label(habits: &[Habit], today: i64) -> String {
 }
 
 fn insights(window: &MainWindow, state: &AppState, today: i64) {
-    let mut grid = Vec::with_capacity(371);
+    let week = today - weekday_mon_index(today) as i64;
+    let completed = state
+        .extra
+        .options
+        .weekly_reviews
+        .get(&week)
+        .map_or(0, |answers| {
+            answers.iter().filter(|a| !a.trim().is_empty()).count()
+        });
+    let (_, m, d) = format_epoch_day_parts(week);
+    let (_, end_m, end_d) = format_epoch_day_parts(week + 6);
+    let end_month = if end_m == m {
+        String::new()
+    } else {
+        format!("{} ", MONTHS_SHORT[end_m as usize - 1])
+    };
+    window.set_review_summary(
+        format!(
+            "{completed} / 3 prompts completed · {} {d}–{end_month}{end_d}",
+            MONTHS_SHORT[m as usize - 1]
+        )
+        .into(),
+    );
+
+    // Include exactly 52 complete seven-day periods ending today. Calendar
+    // week alignment would fill the last column with future days.
+    const DAYS: i64 = 52 * 7;
+    let start = today - DAYS + 1;
+    let mut grid = Vec::with_capacity(DAYS as usize);
     let mut weekdays = [(0i32, 0i32); 7];
-    let start = today - week_start_index(today, state.extra.week_start_sun) as i64 - 364;
     let mut pairs = Vec::new();
-    for d in start..start + 371 {
-        let is_future = d > today;
-        let is_today = d == today;
-        let (done, due) = if is_future {
-            (0, 0)
-        } else {
-            habit_day_status(&state.habits, d, today)
-        };
-        let score = if is_future || due == 0 {
+    for d in start..=today {
+        let (done, due) = habit_day_status(&state.habits, d, today);
+        let score = if due == 0 {
             -1
-        } else if is_today && done == 0 {
+        } else if d == today && done == 0 {
             -2
         } else {
             calc_percent(done, due)
         };
         grid.push(score);
-        if is_future {
-            continue;
-        }
         if due > 0 {
             let pair = &mut weekdays[weekday_mon_index(d)];
             pair.0 += done;
@@ -685,6 +729,7 @@ fn insights(window: &MainWindow, state: &AppState, today: i64) {
             }
         }
     }
+    window.set_active_days(grid.iter().filter(|&&score| score > 0).count() as i32);
     window.set_activity_grid(ModelRc::new(VecModel::from(grid)));
 
     let fmt_rate = |start_day: i64, end_day: i64| {
@@ -711,7 +756,7 @@ fn insights(window: &MainWindow, state: &AppState, today: i64) {
         ),
         (
             "52-week consistency",
-            fmt_rate(today - 363, today),
+            fmt_rate(start, today),
             "Quota-adjusted completion".into(),
         ),
     ];
@@ -894,7 +939,7 @@ mod stats_tests {
         assert_eq!(habits[0].title.as_str(), "Walk");
         assert_eq!(habits[0].ratio_label.as_str(), "1/2");
         assert_eq!(cats.len(), 1);
-        assert_eq!(cats[0].label.as_str(), "HEALTH");
+        assert_eq!(cats[0].label.as_str(), "Health");
         assert_eq!(cats[0].rate, 50);
     }
 

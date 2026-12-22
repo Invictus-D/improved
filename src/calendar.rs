@@ -39,23 +39,6 @@ pub(super) fn local_minutes() -> i32 {
     (sec_of_day / 60) as i32
 }
 
-pub(super) fn format_12h_label(hhmm: &str) -> String {
-    if let Some((hh, mm)) = hhmm.split_once(':') {
-        if let (Ok(h24), Ok(m)) = (hh.trim().parse::<i32>(), mm.trim().parse::<i32>()) {
-            let h24 = h24.clamp(0, 23);
-            let m = m.clamp(0, 59);
-            let (h12, ampm) = match h24 {
-                0 => (12, "am"),
-                1..=11 => (h24, "am"),
-                12 => (12, "pm"),
-                _ => (h24 - 12, "pm"),
-            };
-            return format!("{h12}:{m:02}\n{ampm}");
-        }
-    }
-    hhmm.to_string()
-}
-
 pub(super) fn format_12h_inline(hhmm: &str) -> String {
     if let Some((hh, mm)) = hhmm.split_once(':') {
         if let (Ok(h24), Ok(m)) = (hh.trim().parse::<i32>(), mm.trim().parse::<i32>()) {

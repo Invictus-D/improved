@@ -1,3 +1,4 @@
+import { JournalDay } from "./theme.slint";
 import { StatsView } from "./stats.slint";
 import { JournalView } from "./journal.slint";
 import { Group, Segments, SettingLink, TimeStep } from "./preferences.slint";
@@ -39,6 +40,8 @@ export component MainWindow inherits Window {
     in-out property <string> range-message;
     callback use-range(string,string);
     callback jump-to-today-month();
+    in property <int> active-days;
+    in property <string> review-summary;
     in property <[int]> activity-grid;
     in property <[TrendMetric]> insights;
     callback change-option(string);
@@ -48,6 +51,12 @@ export component MainWindow inherits Window {
     callback pin-note(string);
     callback undo-note();
     callback draft(int,string);
+    in property <string> greeting;
+    in property <string> journal-month;
+    in property <int> journal-count;
+    in property <string> journal-today;
+    in property <string> journal-selected;
+    in property <[JournalDay]> journal-week;
     in property <string> today-date: "December 2026";
     in-out property <int> week-scroll-index: 11;
     in-out property <int> week-scroll-seq: 0;
@@ -205,6 +214,8 @@ export component MainWindow inherits Window {
     in property <string> tool-unit;
     in property <bool> tool-skipped;
     in property <string> tool-hint;
+    in property <bool> tool-success;
+    property <color> tool-message-color: root.tool-success ? Theme.success-text : Theme.error-text;
     in-out property <string> tool-error;
     in-out property <string> review-worked;
     in-out property <string> review-difficult;
@@ -357,7 +368,7 @@ export component MainWindow inherits Window {
     in-out property <bool> show-privacy-modal: false;
     in-out property <bool> show-licenses-modal: false;
     in-out property <int> settings-page;
-    property <length> dock-gap: Math.max(root.safe-area-insets.bottom + 8px, root.height < 500px ? 8px : 18px);
+    property <length> dock-gap: Math.max(root.safe-area-insets.bottom + 8px, root.height < 500px ? 8px : 21px);
     property <bool> dock-hidden: root.nav-hidden || root.ime-open;
     function begin-add() {
         root.clear-confirmation();
@@ -511,11 +522,11 @@ export component MainWindow inherits Window {
 
     VerticalLayout {
         x: 0; y: 0; width: root.width; height: root.height;
-        padding-left: Math.max(16px,(root.width - 740px) / 2);
-        padding-right: Math.max(16px,(root.width - 740px) / 2);
+        padding-left: Math.max(20px,(root.width - 740px) / 2);
+        padding-right: Math.max(20px,(root.width - 740px) / 2);
         padding-top: Math.max(root.safe-area-insets.top + 6px, root.height < 530px ? 10px : 44px);
         padding-bottom: 10px;
-        spacing: root.height < 600px || Theme.compact ? 7px : 11px;
+        spacing: root.height < 600px || Theme.compact ? 7px : root.show-stats ? 6px : 11px;
 
         // Top Header (full-width directly inside parent VerticalLayout so text never truncates)
         HorizontalLayout {
@@ -526,8 +537,14 @@ export component MainWindow inherits Window {
             VerticalLayout {
                 horizontal-stretch: 1;
                 alignment: center;
-                spacing: 4px;
-
+                spacing: 0px;
+                if !root.show-settings && !root.show-stats && root.height >= 530px : Text {
+                    text: root.today-date; font-size: 10px; font-weight: 600;
+                    color: Theme.text-muted; overflow: elide;
+                }
+                if !root.show-settings && !root.show-stats && root.is-viewing-today && root.user-name != "" && root.height >= 530px : Text {
+                    text: root.greeting + ","; font-size: 19px; color: Theme.text-secondary;
+                }
                 HorizontalLayout {
                     spacing: 10px;
                     if root.show-settings && root.settings-page != 0 : Rectangle {
@@ -539,18 +556,33 @@ export component MainWindow inherits Window {
                             clicked => { root.settings-page = 0; } }
                     }
                     Text {
-                        text: root.show-settings ? ["Settings","Personalization","Appearance","Reminders & haptics","Privacy & data","About"][root.settings-page] : root.show-stats ? "Stats" : root.today-date;
+                        text: root.show-settings ? ["Settings","Personalization","Appearance","Reminders & haptics","Privacy & data","About"][root.settings-page] : root.show-stats ? "Stats"
+                            : !root.is-viewing-today ? root.selected-date-sub
+                            : root.user-name == "" ? root.greeting : root.user-name;
                         overflow: elide; color: Theme.text-primary;
-                        font-size: root.height < 530px ? 20px : root.settings-page > 0 ? 21px : 26px;
+                        font-size: root.height < 530px ? 20px : root.show-settings && root.settings-page > 0 ? 21px : root.show-stats ? 28px : 26px;
                         font-weight: 800; vertical-alignment: center;
                     }
                 }
-                if !root.show-settings && !root.show-stats : Text {
-                    text: root.selected-date-sub;
-                    color: Theme.text-muted;
-                    font-size: Theme.large ? 13px + 2px : 13px;
-                    font-weight: 500;
-                    horizontal-alignment: left;
+            }
+            if root.show-stats && !root.show-settings : Rectangle {
+                width: 36px; height: 36px; border-radius: 18px;
+                background: Theme.surface;
+                border-width: 1px; border-color: Theme.border;
+                Path {
+                    width: 18px; height: 18px; x: 9px; y: 9px;
+                    viewbox-width: 24; viewbox-height: 24;
+                    commands: "M 12 3 V 15 M 7 8 L 12 3 L 17 8 M 5 19 H 19";
+                    stroke: Theme.text-secondary;
+                    stroke-width: 2px;
+                    stroke-line-cap: round;
+                    stroke-line-join: round;
+                    fill: transparent;
+                }
+                TouchArea {
+                    accessible-role: button;
+                    accessible-label: "Share habit report";
+                    clicked => { root.share-stats(); }
                 }
             }
 
@@ -579,7 +611,7 @@ export component MainWindow inherits Window {
                 if hero-ring.pct > 0 && hero-ring.pct < 100 : Path {
                     width: 66px; height: 66px; viewbox-width: 66; viewbox-height: 66;
                     commands: "M 33 6 A 27 27 0 " + hero-ring.large-arc + " 1 " + hero-ring.end-x + " " + hero-ring.end-y;
-                    stroke: Theme.accent-green;
+                    stroke: Theme.accent;
                     stroke-width: 6px;
                     stroke-line-cap: round;
                     fill: transparent;
@@ -587,14 +619,14 @@ export component MainWindow inherits Window {
                 if hero-ring.pct >= 100 : Path {
                     width: 66px; height: 66px; viewbox-width: 66; viewbox-height: 66;
                     commands: "M 33 6 A 27 27 0 1 1 32.99 6 Z";
-                    stroke: Theme.accent-green;
+                    stroke: Theme.accent;
                     stroke-width: 6px;
                     fill: transparent;
                 }
                 Text {
                     text: hero-ring.pct + "%";
                     color: Theme.text-primary;
-                    font-size: 12px;
+                    font-size: 14px;
                     font-weight: 800;
                     horizontal-alignment: center;
                     vertical-alignment: center;
@@ -609,7 +641,7 @@ export component MainWindow inherits Window {
 
         // Horizontally Scrollable 12-Week Date Strip (scrolls smoothly to past weeks; auto-scrolls on startup/jump)
         if !root.show-stats && !root.show-settings && root.week-days.length > 0 && root.height > 470px : week-strip-scroll := ScrollView {
-            height: 74px;
+            height: 62px;
             vertical-stretch: 0;
             vertical-scrollbar-policy: always-off;
             horizontal-scrollbar-policy: always-off;
@@ -640,7 +672,7 @@ export component MainWindow inherits Window {
             }
 
             HorizontalLayout {
-                height: 70px;
+                height: 60px;
                 spacing: 6px;
 
                 for wd in root.week-days : WeekDayPill {
@@ -654,7 +686,7 @@ export component MainWindow inherits Window {
 
         // Quick 2-Pill Glance Strip: Streak + Mood Check-in (Option 1)
         if !root.show-stats && !root.show-settings && root.height >= 530px : HorizontalLayout {
-            height: 40px;
+            height: 44px;
             vertical-stretch: 0;
             spacing: 10px;
 
@@ -662,7 +694,7 @@ export component MainWindow inherits Window {
             Rectangle {
                 horizontal-stretch: 1;
                 border-radius: 14px;
-                background: streak-pill-touch.pressed ? Theme.surface-muted : Theme.surface;
+                background: streak-pill-touch.pressed ? Theme.surface-muted : Theme.timeline-card;
                 border-width: 1px;
                 border-color: Theme.border;
                 HorizontalLayout {
@@ -673,11 +705,11 @@ export component MainWindow inherits Window {
                     Rectangle {
                         width: 10px; height: 10px; border-radius: 5px;
                         y: (parent.height - self.height) / 2;
-                        background: Theme.accent-green;
+                        background: Theme.warm;
                     }
                     Text {
                         text: root.current-streak + "d streak";
-                        color: Theme.text-primary;
+                        color: Theme.warm-text;
                         font-size: Theme.large ? 13px : 12px;
                         font-weight: 700;
                         vertical-alignment: center;
@@ -698,7 +730,7 @@ export component MainWindow inherits Window {
             Rectangle {
                 horizontal-stretch: 1;
                 border-radius: 14px;
-                background: mood-pill-touch.pressed ? Theme.surface-muted : Theme.surface;
+                background: mood-pill-touch.pressed ? Theme.surface-muted : Theme.timeline-card;
                 border-width: 1px;
                 border-color: Theme.border;
                 HorizontalLayout {
@@ -707,9 +739,8 @@ export component MainWindow inherits Window {
                     spacing: 6px;
                     alignment: space-between;
                     Text {
-                        text: root.daily-mood == 0 ? "Mood"
-                            : ["", "Low", "Okay", "Good", "Great"][root.daily-mood];
-                        color: root.daily-mood > 0 ? Theme.mood-text-color(root.daily-mood) : Theme.text-muted;
+                        text: "Mood";
+                        color: Theme.text-muted;
                         font-size: Theme.large ? 12px : 11px;
                         font-weight: root.daily-mood > 0 ? 700 : 600;
                         vertical-alignment: center;
@@ -718,12 +749,12 @@ export component MainWindow inherits Window {
                         spacing: 5px;
                         alignment: center;
                         for mid in [1, 2, 3, 4] : Rectangle {
-                            width: root.daily-mood == mid ? 11px : 9px;
+                            width: 12px;
                             height: self.width;
                             border-radius: self.width / 2;
                             y: (parent.height - self.height) / 2;
                             background: Theme.mood-color(mid);
-                            opacity: root.daily-mood == 0 || root.daily-mood == mid ? 1.0 : 0.42;
+                            opacity: 1.0;
                             border-width: root.daily-mood == mid ? 1.5px : 0px;
                             border-color: #ffffff;
                         }
@@ -731,7 +762,7 @@ export component MainWindow inherits Window {
                 }
                 mood-pill-touch := TouchArea {
                     accessible-role: button;
-                    accessible-label: "Log today's mood";
+                    accessible-label: "Mood " + ["", "Low", "Okay", "Good", "Great"][root.daily-mood];
                     clicked => { root.open-note-sheet(); }
                 }
             }
@@ -1107,6 +1138,8 @@ export component MainWindow inherits Window {
                 category-stats: root.category-stats;
                 current-streak: root.current-streak;
                 dark-mode: root.dark-mode;
+                active-days: root.active-days;
+                review-summary: root.review-summary;
                 activity-grid: root.activity-grid;
                 insights: root.insights;
                 range-message <=> root.range-message;
@@ -1136,7 +1169,7 @@ export component MainWindow inherits Window {
                 selected-day-label <=> root.selected-day-label;
                 selected-mood-label <=> root.selected-mood-label;
                 set-graph-days(value) => { root.set-graph-days(value); }
-                share-stats() => { root.share-stats(); }
+
                 total-checkins: root.total-checkins;
                 week-start-sun: root.week-start-sun;
                 weekly-bars: root.weekly-bars;
@@ -1167,11 +1200,11 @@ export component MainWindow inherits Window {
                             viewbox-width: 24;
                             viewbox-height: 24;
                             commands: "M 12 2.5 L 14.4 9.6 L 21.5 12 L 14.4 14.4 L 12 21.5 L 9.6 14.4 L 2.5 12 L 9.6 9.6 Z";
-                            stroke: Theme.accent-green;
+                            stroke: Theme.accent;
                             stroke-width: 2px;
                             stroke-line-cap: round;
                             stroke-line-join: round;
-                            fill: Theme.accent-green.with-alpha(0.14);
+                            fill: Theme.accent.with-alpha(0.14);
                         }
                     }
                 }
@@ -1247,6 +1280,17 @@ export component MainWindow inherits Window {
         bottom-inset: root.dock-gap + 92px;
         keyboard-overlap: root.keyboard-overlap;
         history: root.note-history;
+        month: root.journal-month;
+        entry-count: root.journal-count;
+        today: root.journal-today;
+        selected: root.journal-selected;
+        search-query <=> root.note-query;
+        pinned-only <=> root.pinned-only;
+        search-notes() => { root.search-notes(); }
+        deleting <=> root.deleting;
+        can-undo: root.can-undo-note;
+        undo() => { root.undo-note(); }
+        week: root.journal-week;
         edit-mood <=> root.edit-mood;
         edit-note-text <=> root.edit-note-text;
         dirty-note <=> root.dirty-note;
@@ -1284,7 +1328,7 @@ export component MainWindow inherits Window {
             width: parent.width - 72px;
             height: 64px;
             border-radius: 32px;
-            background: Theme.surface;
+            background: Theme.dock;
             border-width: 1px;
             border-color: Theme.dark-mode ? #ffffff1f : #00000012;
             drop-shadow-color: Theme.dark-mode ? #00000080 : #10182422;
@@ -1299,7 +1343,7 @@ export component MainWindow inherits Window {
                 border-radius: 15px;
                 x: 6px + nav-pill.slot * (dock.selected + 0.5) - self.width / 2;
                 y: 8px;
-                background: Theme.accent-green.with-alpha(Theme.dark-mode ? 0.22 : 0.16);
+                background: Theme.accent.with-alpha(Theme.dark-mode ? 0.20 : 0.16);
                 animate x { duration: Theme.reduced ? 0ms : 240ms; easing: cubic-bezier(0.22,1,0.36,1); }
             }
 
@@ -1315,9 +1359,9 @@ export component MainWindow inherits Window {
             }
             NavItem {
                 x: 6px + nav-pill.slot; width: nav-pill.slot; y: 4px; height: 56px;
-                label: "Journal"; active: dock.selected == 1; mood: root.daily-mood;
+                label: "Journal"; active: dock.selected == 1;
                 icon: "M 6 21 H 18 Q 20 21 20 19 V 5 Q 20 3 18 3 H 7 Q 4 3 4 6 V 18 Q 4 21 6 21 M 4 18 Q 4 15 7 15 H 20 M 9 7 H 15 M 9 11 H 13";
-                clicked => { root.open-note-sheet(); }
+                clicked => { root.flush-note(); root.open-note-sheet(); }
             }
             NavItem {
                 x: 6px + 2 * nav-pill.slot; width: nav-pill.slot; y: 4px; height: 56px;
@@ -1353,15 +1397,15 @@ export component MainWindow inherits Window {
                 x: (parent.width - self.width) / 2;
                 y: (parent.height - self.height) / 2;
                 border-radius: self.width / 2;
-                background: add-touch.pressed ? Theme.accent-green.darker(10%) : Theme.accent-green;
-                drop-shadow-color: Theme.accent-green.with-alpha(Theme.dark-mode ? 0.35 : 0.30);
+                background: add-touch.pressed ? Theme.accent.darker(10%) : Theme.accent;
+                drop-shadow-color: Theme.accent.with-alpha(Theme.dark-mode ? 0.35 : 0.30);
                 drop-shadow-blur: 16px; drop-shadow-offset-y: 5px;
                 animate width { duration: Theme.reduced ? 0ms : 120ms; easing: ease-out; }
                 Path {
                     width: 24px; height: 24px; x: (parent.width - self.width)/2; y: self.x;
                     viewbox-width: 24; viewbox-height: 24;
                     commands: "M 12 2 V 22 M 2 12 H 22";
-                    stroke: #0b1416; stroke-width: 2.8px; stroke-line-cap: round;
+                    stroke: Theme.on-accent; stroke-width: 2.8px; stroke-line-cap: round;
                 }
             }
             add-touch := TouchArea { clicked => { root.begin-add(); } }
@@ -1374,9 +1418,9 @@ export component MainWindow inherits Window {
         width: parent.width - 48px;
         height: 46px;
         border-radius: 23px;
-        background: root.dark-mode ? Theme.accent-green.with-alpha(0.14) : Theme.accent-green.with-alpha(0.10);
+        background: root.dark-mode ? Theme.success.with-alpha(0.14) : Theme.success.with-alpha(0.10);
         border-width: 1px;
-        border-color: Theme.accent-green.with-alpha(0.55);
+        border-color: Theme.success.with-alpha(0.55);
         drop-shadow-blur: 14px;
         drop-shadow-offset-y: 4px;
         drop-shadow-color: Theme.shadow-color;
@@ -1391,12 +1435,12 @@ export component MainWindow inherits Window {
                 width: 8px;
                 height: 8px;
                 border-radius: 4px;
-                background: Theme.accent-green;
+                background: Theme.success;
                 y: 19px;
             }
             Text {
                 text: root.milestone-label;
-                color: root.dark-mode ? Theme.accent-green.brighter(35%) : Theme.accent-green.darker(45%);
+                color: Theme.success-text;
                 font-size: Theme.large ? 13px + 2px : 13px;
                 font-weight: 700;
                 vertical-alignment: center;
@@ -1771,13 +1815,13 @@ export component MainWindow inherits Window {
                 Rectangle {
                     height: 46px;
                     border-radius: 23px;
-                    background: Theme.selected-bg;
+                    background: Theme.accent;
                     border-width: 1px;
                     border-color: Theme.selected-border;
 
                     Text {
                         text: "Add habit";
-                        color: Theme.selected-fg;
+                        color: Theme.on-accent;
                         font-size: Theme.large ? 14px + 2px : 14px;
                         font-weight: 700;
                         horizontal-alignment: center;
@@ -2231,13 +2275,13 @@ export component MainWindow inherits Window {
                 Rectangle {
                     height: 46px;
                     border-radius: 23px;
-                    background: Theme.selected-bg;
+                    background: Theme.accent;
                     border-width: 1px;
                     border-color: Theme.selected-border;
 
                     Text {
                         text: "Save changes";
-                        color: Theme.selected-fg;
+                        color: Theme.on-accent;
                         font-size: Theme.large ? 14px + 2px : 14px;
                         font-weight: 700;
                         horizontal-alignment: center;
@@ -2332,7 +2376,7 @@ export component MainWindow inherits Window {
         info-sheet := Rectangle {
             x: 0;
             width: root.width;
-            height: Math.min(Math.max(470px, root.height * 0.68), root.height - Math.max(44px, root.safe-area-insets.top + 8px));
+            height: Math.min(info-content.preferred-height, root.height - Math.max(44px, root.safe-area-insets.top + 8px));
             y: root.show-habit-info ? (root.height - self.height) : root.height;
             border-top-left-radius: 28px;
             border-top-right-radius: 28px;
@@ -2341,7 +2385,7 @@ export component MainWindow inherits Window {
             border-color: Theme.border;
             clip: true;
 
-            property <color> h-accent: Theme.habit-color(root.info-color-id, root.info-icon-id);
+            property <color> title-dot: Theme.habit-color(root.info-color-id, root.info-icon-id);
 
             animate y { duration: Theme.reduced ? 0ms : 240ms; easing: cubic-bezier(0.22, 1, 0.36, 1); }
 
@@ -2350,13 +2394,17 @@ export component MainWindow inherits Window {
             ScrollView {
                 width: parent.width; height: parent.height;
                 horizontal-scrollbar-policy: always-off;
-            VerticalLayout {
-                width: parent.visible-width;
+                vertical-scrollbar-policy: always-off;
+                property <bool> opened: root.show-habit-info;
+                changed opened => { if self.opened { self.content-y = 0px; } }
+            info-content := VerticalLayout {
+                width: info-sheet.width;
+                alignment: start;
                 padding-left: 18px;
                 padding-right: 18px;
                 padding-top: 16px;
                 padding-bottom: Math.max(18px, root.safe-area-insets.bottom + 8px);
-                spacing: 12px;
+                spacing: 9px;
 
                 // Header with habit color dot + title + clean X close button
                 HorizontalLayout {
@@ -2372,7 +2420,7 @@ export component MainWindow inherits Window {
                             height: 10px;
                             y: 7px;
                             border-radius: 5px;
-                            background: info-sheet.h-accent;
+                            background: info-sheet.title-dot;
                         }
 
                         VerticalLayout {
@@ -2429,7 +2477,7 @@ export component MainWindow inherits Window {
                 // 4-Stat Consistency Summary Row
                 HorizontalLayout {
                     spacing: 8px;
-                    for st in [
+                    for st[metric] in [
                         { val: root.info-streak + "d", lbl: "STREAK" },
                         { val: root.info-best-streak + "d", lbl: "BEST" },
                         { val: root.info-rate-30 + "%", lbl: "30D RATE" },
@@ -2446,7 +2494,7 @@ export component MainWindow inherits Window {
                             spacing: 2px;
                             Text {
                                 text: st.val;
-                                color: Theme.text-primary;
+                                color: metric < 2 ? Theme.warm-text : Theme.text-primary;
                                 font-size: 15px;
                                 font-weight: 800;
                                 horizontal-alignment: center;
@@ -2493,7 +2541,7 @@ export component MainWindow inherits Window {
                 VerticalLayout {
                     alignment: start;
                     vertical-stretch: 0;
-                    spacing: 8px;
+                    spacing: 6px;
 
                     Text {
                         text: "LAST 30 DAYS";
@@ -2514,29 +2562,23 @@ export component MainWindow inherits Window {
                                 width: (root.width - 66px) / 6;
                                 height: 34px;
                                 border-radius: 10px;
-                                background: d.status == 3
-                                    ? info-sheet.h-accent.with-alpha(root.dark-mode ? 0.28 : 0.22)
-                                    : d.status == 2
-                                    ? #f59e0b2a
-                                    : d.status == 1
-                                    ? (root.dark-mode ? #2c2c35 : #d4d4d8)
-                                    : (root.dark-mode ? #1a1a20 : #f4f4f5);
-                                border-width: d.is-today ? 1.8px : 1px;
-                                border-color: d.is-today
-                                    ? (root.dark-mode ? #fafafa : #09090b)
-                                    : (d.status == 3 ? info-sheet.h-accent.with-alpha(0.65)
-                                        : d.status == 2 ? #f59e0b66
-                                        : transparent);
+                                property <color> status-color: d.status == 3 ? Theme.success
+                                    : d.status == 1 ? Theme.accent-red
+                                    : d.status == 2 ? Theme.accent-amber : Theme.border;
+                                background: d.status == 0 || d.status == 4 ? Theme.surface-muted
+                                    : self.status-color.with-alpha(root.dark-mode ? 0.25 : 0.16);
+                                border-width: d.is-today ? 2px : 1px;
+                                border-color: d.is-today ? Theme.text-primary
+                                    : self.status-color.with-alpha(0.58);
+                                accessible-role: text;
+                                accessible-label: d.day-num + " " + ["Off", "Missed", "Rest", "Done", "Pending"][d.status];
 
                                 Text {
                                     text: d.day-num;
-                                    color: d.status == 3
-                                        ? (root.dark-mode ? #fafafa : #09090b)
-                                        : d.status == 2
-                                        ? (root.dark-mode ? #fbbf24 : #b45309)
-                                        : d.status == 1
-                                        ? (root.dark-mode ? #a1a1aa : #52525b)
-                                        : Theme.text-muted;
+                                    color: d.status == 3 ? Theme.success-text
+                                        : d.status == 1 ? Theme.error-text
+                                        : d.status == 2 ? (root.dark-mode ? #fbbf24 : #92400e)
+                                        : d.is-today ? Theme.text-primary : Theme.text-muted;
                                     font-size: 11px;
                                     font-weight: d.is-today || d.status >= 2 ? 700 : 500;
                                     horizontal-alignment: center;
@@ -2546,49 +2588,32 @@ export component MainWindow inherits Window {
                         }
                     }
 
-                    // Mini Legend
                     HorizontalLayout {
-                        spacing: 12px;
+                        spacing: 14px;
                         alignment: center;
-                        padding-top: 2px;
-                        HorizontalLayout {
-                            spacing: 4px; alignment: center;
-                            Rectangle { width: 9px; height: 9px; border-radius: 3px; background: info-sheet.h-accent.with-alpha(0.5); }
-                            Text { text: "Done"; color: #71717a; font-size: 9px; font-weight: 600; vertical-alignment: center; }
-                        }
-                        HorizontalLayout {
-                            spacing: 4px; alignment: center;
-                            Rectangle { width: 9px; height: 9px; border-radius: 3px; background: #f59e0b55; }
-                            Text { text: "Rest"; color: #71717a; font-size: 9px; font-weight: 600; vertical-alignment: center; }
-                        }
-                        HorizontalLayout {
-                            spacing: 4px; alignment: center;
-                            Rectangle { width: 9px; height: 9px; border-radius: 3px; background: root.dark-mode ? #2c2c35 : #d4d4d8; }
-                            Text { text: "Missed"; color: #71717a; font-size: 9px; font-weight: 600; vertical-alignment: center; }
-                        }
-                        HorizontalLayout {
-                            spacing: 4px; alignment: center;
-                            Rectangle { width: 9px; height: 9px; border-radius: 3px; background: root.dark-mode ? #1a1a20 : #f4f4f5; }
-                            Text { text: "Off"; color: #71717a; font-size: 9px; font-weight: 600; vertical-alignment: center; }
+                        for key in [
+                            { label: "Done", tint: Theme.success },
+                            { label: "Missed", tint: Theme.accent-red },
+                            { label: "Rest", tint: Theme.accent-amber },
+                            { label: "Off", tint: Theme.text-muted },
+                        ] : HorizontalLayout {
+                            spacing: 4px;
+                            Rectangle { width: 9px; height: 9px; y: (parent.height - self.height) / 2; border-radius: 3px; background: key.tint; }
+                            Text { text: key.label; color: Theme.text-muted; font-size: 10px; font-weight: 600; vertical-alignment: center; }
                         }
                     }
                 }
 
-                HorizontalLayout {
-                    spacing: 6px;
-                    ChoiceChip { label: "Plan targets"; clicked => { root.open-habit-tool(2, root.info-habit-id, ""); } }
-                    ChoiceChip { label: "Move reminder"; clicked => { root.open-habit-tool(3, root.info-habit-id, ""); } }
-                }
-                // Bottom Edit Habit Shortcut
+                // Keep the main action immediately below the calendar.
                 Rectangle {
                     height: 44px;
                     border-radius: 22px;
-                    background: Theme.selected-bg;
+                    background: Theme.accent;
                     border-width: 1px;
                     border-color: Theme.selected-border;
                     Text {
                         text: "Edit habit";
-                        color: Theme.selected-fg;
+                        color: Theme.on-accent;
                         font-size: Theme.large ? 14px + 2px : 14px;
                         font-weight: 700;
                         horizontal-alignment: center;
@@ -2606,6 +2631,12 @@ export component MainWindow inherits Window {
                             root.open-edit(root.info-habit-id);
                         }
                     }
+                }
+                HorizontalLayout {
+                    alignment: center;
+                    spacing: 8px;
+                    ChoiceChip { label: "Plan targets"; clicked => { root.open-habit-tool(2, root.info-habit-id, ""); } }
+                    ChoiceChip { label: "Move reminder"; clicked => { root.open-habit-tool(3, root.info-habit-id, ""); } }
                 }
             }
             }
@@ -2679,7 +2710,7 @@ export component MainWindow inherits Window {
                         Field { hint: "New time (24-hour HH:MM)"; value <=> root.tool-value; }
                         ChoiceChip { label: "Move reminder"; active: true; clicked => { root.save-habit-tool(0); } }
                     }
-                    if root.tool-error != "" : Text { text: root.tool-error; color: Theme.text-secondary; font-size: 12px; wrap: word-wrap; }
+                    if root.tool-error != "" : Text { text: root.tool-error; color: root.tool-message-color; font-size: 12px; wrap: word-wrap; }
                 }
             }
         }
@@ -2745,17 +2776,17 @@ export component MainWindow inherits Window {
                             y: 6px;
                             width: wr-prog-txt.preferred-width + 16px;
                             border-radius: 11px;
-                            background: wr-sheet.wr-done-count == 3
-                                ? Theme.accent-green.with-alpha(root.dark-mode ? 0.22 : 0.16)
+                            background: wr-sheet.wr-done-count > 0
+                                ? Theme.success.with-alpha(root.dark-mode ? 0.22 : 0.16)
                                 : Theme.surface-muted;
                             border-width: 1px;
-                            border-color: wr-sheet.wr-done-count == 3
-                                ? Theme.accent-green.with-alpha(0.55)
+                            border-color: wr-sheet.wr-done-count > 0
+                                ? Theme.success.with-alpha(0.55)
                                 : Theme.border;
                             wr-prog-txt := Text {
                                 text: wr-sheet.wr-done-count + " / 3";
-                                color: wr-sheet.wr-done-count == 3
-                                    ? (root.dark-mode ? Theme.accent-green.brighter(25%) : Theme.accent-green.darker(45%))
+                                color: wr-sheet.wr-done-count > 0
+                                    ? Theme.success-text
                                     : Theme.text-muted;
                                 font-size: 10.5px;
                                 font-weight: 700;
@@ -3024,7 +3055,7 @@ export component MainWindow inherits Window {
 
                 if root.tool-error != "" || root.review-discard : Text {
                     text: root.review-discard ? "Close again to discard unsaved changes." : root.tool-error;
-                    color: root.review-discard ? (root.dark-mode ? #fbbf24 : #b45309) : Theme.text-secondary;
+                    color: root.review-discard ? (root.dark-mode ? #fbbf24 : #b45309) : root.tool-message-color;
                     font-size: 12px;
                     font-weight: 600;
                     wrap: word-wrap;
@@ -3033,10 +3064,10 @@ export component MainWindow inherits Window {
                 Rectangle {
                     height: 44px;
                     border-radius: 22px;
-                    background: save-wr-touch.pressed ? Theme.accent-green.darker(10%) : Theme.accent-green;
+                    background: save-wr-touch.pressed ? Theme.accent.darker(10%) : Theme.accent;
                     Text {
                         text: "Save review";
-                        color: root.dark-mode ? #0b1416 : #ffffff;
+                        color: Theme.on-accent;
                         font-size: Theme.large ? 14px + 2px : 14px;
                         font-weight: 700;
                         horizontal-alignment: center;
@@ -3389,7 +3420,7 @@ export component MainWindow inherits Window {
                         padding-top: 0px;
                         padding-bottom: 2px;
 
-                        property <color> halo-col: root.edit-mood > 0 ? Theme.mood-color(root.edit-mood) : Theme.accent-green;
+                        property <color> halo-col: root.edit-mood > 0 ? Theme.mood-color(root.edit-mood) : Theme.accent;
                         property <string> halo-face: root.edit-mood == 1 ? "M 12 2 A 10 10 0 1 1 11.99 2 Z M 9 9.5 H 9.01 M 15 9.5 H 15.01 M 9 16 Q 12 13 15 16"
                             : root.edit-mood == 2 ? "M 12 2 A 10 10 0 1 1 11.99 2 Z M 9 9.5 H 9.01 M 15 9.5 H 15.01 M 9 15 H 15"
                             : root.edit-mood == 3 ? "M 12 2 A 10 10 0 1 1 11.99 2 Z M 9 9.5 H 9.01 M 15 9.5 H 15.01 M 8.5 14 Q 12 17 15.5 14"
@@ -3981,11 +4012,11 @@ export component MainWindow inherits Window {
                         width: 82px;
                         height: 82px;
                         border-radius: 28px;
-                        background: Theme.accent-green.with-alpha(0.12);
+                        background: Theme.accent.with-alpha(0.12);
                         border-width: 1px;
-                        border-color: Theme.accent-green.with-alpha(0.35);
+                        border-color: Theme.accent.with-alpha(0.35);
                         drop-shadow-blur: 24px;
-                        drop-shadow-color: Theme.accent-green.with-alpha(0.18);
+                        drop-shadow-color: Theme.accent.with-alpha(0.18);
 
                         Path {
                             x: 22px;
@@ -3997,11 +4028,11 @@ export component MainWindow inherits Window {
                             viewbox-width: 24;
                             viewbox-height: 24;
                             commands: "M 12 2.5 L 14.4 9.6 L 21.5 12 L 14.4 14.4 L 12 21.5 L 9.6 14.4 L 2.5 12 L 9.6 9.6 Z";
-                            stroke: Theme.accent-green;
+                            stroke: Theme.accent;
                             stroke-width: 2px;
                             stroke-line-cap: round;
                             stroke-line-join: round;
-                            fill: Theme.accent-green.with-alpha(0.20);
+                            fill: Theme.accent.with-alpha(0.20);
                         }
                     }
                 }
@@ -4041,7 +4072,7 @@ export component MainWindow inherits Window {
                             padding-left: 16px;
                             padding-right: 16px;
                             spacing: 12px;
-                            Rectangle { width: 8px; height: 8px; border-radius: 4px; y: 20px; background: Theme.accent-green; }
+                            Rectangle { width: 8px; height: 8px; border-radius: 4px; y: 20px; background: Theme.accent; }
                             Text { text: "Daily timeline, streaks & freeze protection"; color: Theme.text-primary; font-size: Theme.large ? 13px + 2px : 13px; font-weight: 600; vertical-alignment: center; overflow: elide; }
                         }
                     }
