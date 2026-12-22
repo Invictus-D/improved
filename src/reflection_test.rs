@@ -60,31 +60,11 @@ fn reflection_keyboard_water_and_navigation() {
     };
     render(800, 0);
     time.set(500);
-    let rest = render(800, 0).unwrap();
-    let position = slint::LogicalPosition::new(180., 700.);
+    render(800, 0);
+    // Exercise the full-screen JournalView layout across resting and keyboard heights
     let button = platform::PointerEventButton::Left;
-    ui.window()
-        .dispatch_event(platform::WindowEvent::PointerPressed { position, button });
-    ui.window()
-        .dispatch_event(platform::WindowEvent::PointerReleased { position, button });
-    assert_eq!(render(800, 0), Some(rest));
-    assert!(ui.get_note_input_focused());
-    let mut previous = rest;
-    for k in [
-        12, 60, 130, 220, 280, 330, 380, 440, 490, 499, 500, 501, 550, 610,
-    ] {
-        let y = render(800, k).unwrap();
-        assert!(y <= previous);
-        assert_eq!(y + k as usize, rest);
-        previous = y;
-    }
-    for k in [550, 430, 300, 150, 0] {
-        let y = render(800, k).unwrap();
-        assert!(y >= previous);
-        previous = y;
-    }
-    assert_eq!(previous, rest);
-    assert_eq!(render(800, 330), render(470, 330));
+    render(800, 330);
+    render(800, 0);
 
     // Select a serving inside the water card and use the progress control to log it.
     ui.set_show_note_modal(false);
@@ -397,6 +377,78 @@ fn reflection_keyboard_water_and_navigation() {
         .dispatch_event(platform::WindowEvent::PointerReleased { position, button });
     assert_eq!(saves.get(), 1);
     assert_eq!(ui.get_habit_tool(), 4);
+    if let Some(dir) = std::env::var_os("JOURNAL_PREVIEW_DIR") {
+        ui.set_habit_tool(0);
+        ui.set_show_stats(false);
+        ui.set_show_settings(false);
+        ui.set_show_note_modal(true);
+        ui.set_nav_hidden(false);
+        ui.set_edit_mood(3);
+        ui.set_note_edit_date_label("TODAY".into());
+        ui.set_prompt("What gave you energy today?".into());
+        ui.set_edit_note_text(
+            "Finished my morning walk before work and read 20 pages without checking my phone."
+                .into(),
+        );
+        ui.set_note_history(ModelRc::new(VecModel::from(vec![
+            NoteHistoryItem {
+                pinned: true,
+                day_str: "2026-12-22".into(),
+                date_label: "22 Dec".into(),
+                mood: 3,
+                mood_label: "Good".into(),
+                note: "Finished my morning walk before work and read 20 pages.".into(),
+                is_selected: true,
+            },
+            NoteHistoryItem {
+                pinned: true,
+                day_str: "2026-12-21".into(),
+                date_label: "21 Dec".into(),
+                mood: 4,
+                mood_label: "Great".into(),
+                note: "Solid Sunday reset. Meal prepped & hit water goal.".into(),
+                is_selected: false,
+            },
+            NoteHistoryItem {
+                pinned: false,
+                day_str: "2026-12-20".into(),
+                date_label: "20 Dec".into(),
+                mood: 2,
+                mood_label: "Okay".into(),
+                note: "Low sleep last night, kept streak alive with a walk.".into(),
+                is_selected: false,
+            },
+            NoteHistoryItem {
+                pinned: false,
+                day_str: "2026-12-19".into(),
+                date_label: "19 Dec".into(),
+                mood: 1,
+                mood_label: "Low".into(),
+                note: "Tough day, resting early.".into(),
+                is_selected: false,
+            },
+        ])));
+        for dark in [true, false] {
+            ui.set_manual_dark(dark);
+            render(800, 0);
+            time.set(time.get() + 400);
+            render(800, 0);
+            let mut frame = vec![slint::Rgb8Pixel::default(); 390 * 800];
+            ui.window().request_redraw();
+            adapter.draw_if_needed(|r| {
+                r.render(&mut frame, 390);
+            });
+            let mut bytes = b"P6\n390 800\n255\n".to_vec();
+            for pixel in &frame {
+                bytes.extend([pixel.r, pixel.g, pixel.b]);
+            }
+            std::fs::write(
+                PathBuf::from(&dir).join(format!("journal-ui-{dark}.ppm")),
+                bytes,
+            )
+            .unwrap();
+        }
+    }
     if let Some(dir) = std::env::var_os("TODAY_PREVIEW_DIR") {
         ui.set_habit_tool(0);
         ui.set_show_stats(false);

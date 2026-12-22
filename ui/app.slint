@@ -1,4 +1,5 @@
 import { StatsView } from "./stats.slint";
+import { JournalView } from "./journal.slint";
 import { Group, Segments, SettingLink, TimeStep } from "./preferences.slint";
 import { Field, HabitFields, TodayProgress } from "./controls.slint";
 import { Palette, ListView, ScrollView, TextEdit } from "std-widgets.slint";
@@ -555,45 +556,45 @@ export component MainWindow inherits Window {
 
             // Hero Progress Ring (Option 1)
             if !root.show-settings && !root.show-stats && root.height >= 530px : hero-ring := Rectangle {
-                width: 58px;
-                height: 58px;
+                width: 66px;
+                height: 66px;
                 background: transparent;
                 property <int> pct: root.selected-total > 0
                     ? Math.min(100, Math.round(root.selected-done-count * 100 / root.selected-total))
                     : 0;
                 property <float> ang: self.pct * 3.6;
-                property <float> end-x: 29 + 23 * Math.sin(self.ang * 1deg);
-                property <float> end-y: 29 - 23 * Math.cos(self.ang * 1deg);
+                property <float> end-x: 33 + 27 * Math.sin(self.ang * 1deg);
+                property <float> end-y: 33 - 27 * Math.cos(self.ang * 1deg);
                 property <int> large-arc: self.pct > 50 ? 1 : 0;
 
                 // Track circle
                 Path {
-                    width: 58px; height: 58px; viewbox-width: 58; viewbox-height: 58;
-                    commands: "M 29 6 A 23 23 0 1 1 28.99 6 Z";
+                    width: 66px; height: 66px; viewbox-width: 66; viewbox-height: 66;
+                    commands: "M 33 6 A 27 27 0 1 1 32.99 6 Z";
                     stroke: Theme.border;
-                    stroke-width: 5.5px;
+                    stroke-width: 6px;
                     fill: transparent;
                 }
                 // Active progress arc
                 if hero-ring.pct > 0 && hero-ring.pct < 100 : Path {
-                    width: 58px; height: 58px; viewbox-width: 58; viewbox-height: 58;
-                    commands: "M 29 6 A 23 23 0 " + hero-ring.large-arc + " 1 " + hero-ring.end-x + " " + hero-ring.end-y;
+                    width: 66px; height: 66px; viewbox-width: 66; viewbox-height: 66;
+                    commands: "M 33 6 A 27 27 0 " + hero-ring.large-arc + " 1 " + hero-ring.end-x + " " + hero-ring.end-y;
                     stroke: Theme.accent-green;
-                    stroke-width: 5.5px;
+                    stroke-width: 6px;
                     stroke-line-cap: round;
                     fill: transparent;
                 }
                 if hero-ring.pct >= 100 : Path {
-                    width: 58px; height: 58px; viewbox-width: 58; viewbox-height: 58;
-                    commands: "M 29 6 A 23 23 0 1 1 28.99 6 Z";
+                    width: 66px; height: 66px; viewbox-width: 66; viewbox-height: 66;
+                    commands: "M 33 6 A 27 27 0 1 1 32.99 6 Z";
                     stroke: Theme.accent-green;
-                    stroke-width: 5.5px;
+                    stroke-width: 6px;
                     fill: transparent;
                 }
                 Text {
                     text: hero-ring.pct + "%";
                     color: Theme.text-primary;
-                    font-size: 13px;
+                    font-size: 12px;
                     font-weight: 800;
                     horizontal-alignment: center;
                     vertical-alignment: center;
@@ -1236,6 +1237,29 @@ export component MainWindow inherits Window {
         }
     }
 
+    // 100% redesigned Full-Screen Editorial Journal Page (sits under the Split Pill dock)
+    if root.show-note-modal : JournalView {
+        x: 0; y: 0; width: parent.width; height: parent.height;
+        dark-mode: root.dark-mode;
+        selected-label: root.note-edit-date-label != "" ? root.note-edit-date-label : "TODAY";
+        prompt: root.prompt;
+        top-inset: Math.max(root.safe-area-insets.top + 6px, 44px);
+        bottom-inset: root.dock-gap + 92px;
+        keyboard-overlap: root.keyboard-overlap;
+        history: root.note-history;
+        edit-mood <=> root.edit-mood;
+        edit-note-text <=> root.edit-note-text;
+        dirty-note <=> root.dirty-note;
+        note-input-focused <=> root.note-input-focused;
+        note-blur-seq <=> root.note-blur-seq;
+        save-note(m, t) => { root.dirty-note = false; root.save-daily-note(m, t); }
+        flush-note() => { root.flush-note(); }
+        select-day(d) => { root.select-note-day(d); }
+        pin-note(d) => { root.pin-note(d); }
+        delete-note(d) => { root.delete-note-day(d); }
+        blur-editor() => { back-scope.focus(); }
+    }
+
     // One dock keeps its five hit targets aligned when the window resizes.
     Rectangle {
         y: parent.height - self.height; height: root.dock-gap + 90px;
@@ -1284,6 +1308,7 @@ export component MainWindow inherits Window {
                 label: "Today"; active: dock.selected == 0;
                 icon: "M 8 3 H 16 Q 21 3 21 8 V 16 Q 21 21 16 21 H 8 Q 3 21 3 16 V 8 Q 3 3 8 3 Z M 7.5 12 L 10.5 15 L 16.5 9";
                 clicked => {
+                    if root.show-note-modal { root.flush-note(); root.show-note-modal = false; }
                     root.show-stats = false; root.show-settings = false;
                     root.nav-hidden = false; back-scope.focus();
                 }
@@ -1299,6 +1324,7 @@ export component MainWindow inherits Window {
                 label: "Stats"; active: dock.selected == 2;
                 icon: "M 4 17 V 11 M 12 17 V 3 M 20 17 V 7 M 3 21 H 21";
                 clicked => {
+                    if root.show-note-modal { root.flush-note(); root.show-note-modal = false; }
                     root.show-stats = true; root.show-settings = false;
                     root.nav-hidden = false; root.stats-opened(); back-scope.focus();
                 }
@@ -1308,6 +1334,7 @@ export component MainWindow inherits Window {
                 label: "Settings"; active: dock.selected == 3;
                 icon: "M 3 7 H 6 M 12 7 H 21 M 3 17 H 12 M 18 17 H 21 M 12 7 A 3 3 0 1 1 6 7 A 3 3 0 1 1 12 7 M 18 17 A 3 3 0 1 1 12 17 A 3 3 0 1 1 18 17";
                 clicked => {
+                    if root.show-note-modal { root.flush-note(); root.show-note-modal = false; }
                     root.settings-page = 0; root.show-settings = true; root.show-stats = false;
                     root.clear-confirmation(); root.nav-hidden = false; back-scope.focus();
                 }
@@ -3034,13 +3061,13 @@ export component MainWindow inherits Window {
         }
     }
 
-    // Daily Note / Mood Animated Half-Page Bottom Sheet
+    // Legacy Daily Note / Mood Bottom Sheet (replaced by full-screen JournalView above)
     Rectangle {
         x: 0;
         y: 0;
         width: parent.width;
         height: parent.height;
-        visible: root.show-note-modal || note-sheet.y < root.height - 2px;
+        visible: false;
         clip: true;
         background: root.show-note-modal ? #00000099 : #00000000;
         animate background { duration: Theme.reduced ? 0ms : 240ms; easing: cubic-bezier(0.22, 1, 0.36, 1); }

@@ -262,11 +262,11 @@ export component TimelineRow inherits Rectangle {
             background: root.habit.completed
                 ? root.accent
                 : (root.habit.target-count > 1 && root.habit.tap-count > 0
-                    ? root.accent-bg
+                    ? root.accent.with-alpha(root.dark-mode ? 0.20 : 0.14)
                     : transparent);
             border-width: root.habit.completed ? 0px : (root.habit.target-count > 1 ? 2.5px : 2.2px);
             border-color: root.habit.target-count > 1
-                ? (root.dark-mode ? #2c2c34 : #d4d4d8)
+                ? root.accent.with-alpha(root.dark-mode ? 0.42 : 0.34)
                 : root.accent;
 
             animate width { duration: Theme.reduced ? 0ms : 130ms; easing: cubic-bezier(0.22, 1, 0.36, 1); }
@@ -277,15 +277,26 @@ export component TimelineRow inherits Rectangle {
             animate background { duration: Theme.reduced ? 0ms : 220ms; easing: cubic-bezier(0.22, 1, 0.36, 1); }
             animate border-color { duration: Theme.reduced ? 0ms : 220ms; easing: cubic-bezier(0.22, 1, 0.36, 1); }
 
-            // Real SVG progress arc for multi-step habits (e.g. Water)
+            // Real SVG progress arc for multi-step habits (e.g. Water, Book read)
             if !root.habit.completed && root.habit.target-count > 1 && root.habit.step-ring-path != "" : Path {
                 x: 0; y: 0; width: parent.width; height: parent.height;
                 viewbox-x: 0; viewbox-y: 0; viewbox-width: 36; viewbox-height: 36;
                 commands: root.habit.step-ring-path;
                 stroke: root.accent;
-                stroke-width: 2.5px;
+                stroke-width: 3.2px;
                 stroke-line-cap: round;
                 fill: transparent;
+            }
+
+            if !root.habit.completed && !root.habit.skipped && root.habit.target-count > 1 : Text {
+                text: root.habit.target-count > 9 || root.habit.tap-count > 9
+                    ? Math.floor(100 * root.habit.tap-count / root.habit.target-count) + "%"
+                    : root.habit.tap-count + "/" + root.habit.target-count;
+                color: root.dark-mode ? root.accent.brighter(18%) : root.accent.darker(40%);
+                font-size: 9px;
+                font-weight: 800;
+                horizontal-alignment: center;
+                vertical-alignment: center;
             }
 
             Text {
