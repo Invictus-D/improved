@@ -1058,78 +1058,99 @@ export component MainWindow inherits Window {
     }
     dock := Rectangle {
         width: Math.min(parent.width - (parent.width < 360px ? 16px : 28px), 480px);
-        height: 72px;
+        height: 64px;
         x: (parent.width - self.width) / 2;
         y: root.dock-hidden ? parent.height + 16px : parent.height - self.height - root.dock-gap;
         opacity: root.dock-hidden ? 0 : 1;
-        border-radius: 26px;
-        background: Theme.surface;
-        border-width: 1px;
-        border-color: Theme.dark-mode ? #ffffff1f : #00000010;
-        drop-shadow-color: Theme.dark-mode ? #00000080 : #10182420;
-        drop-shadow-blur: 18px; drop-shadow-offset-y: 5px;
+        background: transparent;
         animate y { duration: Theme.reduced ? 0ms : 210ms; easing: ease-out; }
         animate opacity { duration: Theme.reduced ? 0ms : 160ms; }
-        property <length> slot: (self.width - 12px) / 5;
-        property <int> selected: root.show-note-modal ? 1 : root.show-settings ? 4 : root.show-stats ? 3 : 0;
-        TouchArea { }
-        Rectangle {
-            width: Math.min(50px,dock.slot - 6px); height: 32px; border-radius: 16px;
-            x: 6px + dock.slot * (dock.selected + 0.5) - self.width/2;
-            y: 9px;
-            background: Theme.accent-green.with-alpha(Theme.dark-mode ? 0.18 : 0.16);
-            animate x { duration: Theme.reduced ? 0ms : 230ms; easing: cubic-bezier(0.22,1,0.36,1); }
-        }
-        NavItem {
-            x: 6px; width: dock.slot; y: 6px; height: 60px;
-            label: "Today"; active: dock.selected == 0;
-            icon: "M 8 3 H 16 Q 21 3 21 8 V 16 Q 21 21 16 21 H 8 Q 3 21 3 16 V 8 Q 3 3 8 3 Z M 7.5 12 L 10.5 15 L 16.5 9";
-            clicked => {
-                root.show-stats = false; root.show-settings = false;
-                root.nav-hidden = false; back-scope.focus();
+        property <int> selected: root.show-note-modal ? 1 : root.show-settings ? 3 : root.show-stats ? 2 : 0;
+
+        // Left: Split floating capsule pill containing the 4 destinations
+        nav-pill := Rectangle {
+            x: 0; y: 0;
+            width: parent.width - 72px;
+            height: 64px;
+            border-radius: 32px;
+            background: Theme.surface;
+            border-width: 1px;
+            border-color: Theme.dark-mode ? #ffffff1f : #00000012;
+            drop-shadow-color: Theme.dark-mode ? #00000080 : #10182422;
+            drop-shadow-blur: 18px; drop-shadow-offset-y: 5px;
+            property <length> slot: (self.width - 12px) / 4;
+            TouchArea { }
+
+            // Smooth sliding active capsule indicator
+            Rectangle {
+                x: 6px + nav-pill.slot * dock.selected;
+                y: 6px;
+                width: nav-pill.slot;
+                height: 52px;
+                border-radius: 26px;
+                background: Theme.accent-green.with-alpha(Theme.dark-mode ? 0.18 : 0.15);
+                animate x { duration: Theme.reduced ? 0ms : 240ms; easing: cubic-bezier(0.22,1,0.36,1); }
+            }
+
+            NavItem {
+                x: 6px; width: nav-pill.slot; y: 4px; height: 56px;
+                label: "Today"; active: dock.selected == 0;
+                icon: "M 8 3 H 16 Q 21 3 21 8 V 16 Q 21 21 16 21 H 8 Q 3 21 3 16 V 8 Q 3 3 8 3 Z M 7.5 12 L 10.5 15 L 16.5 9";
+                clicked => {
+                    root.show-stats = false; root.show-settings = false;
+                    root.nav-hidden = false; back-scope.focus();
+                }
+            }
+            NavItem {
+                x: 6px + nav-pill.slot; width: nav-pill.slot; y: 4px; height: 56px;
+                label: "Journal"; active: dock.selected == 1; mood: root.daily-mood;
+                icon: "M 6 21 H 18 Q 20 21 20 19 V 5 Q 20 3 18 3 H 7 Q 4 3 4 6 V 18 Q 4 21 6 21 M 4 18 Q 4 15 7 15 H 20 M 9 7 H 15 M 9 11 H 13";
+                clicked => { root.open-note-sheet(); }
+            }
+            NavItem {
+                x: 6px + 2 * nav-pill.slot; width: nav-pill.slot; y: 4px; height: 56px;
+                label: "Stats"; active: dock.selected == 2;
+                icon: "M 4 17 V 11 M 12 17 V 3 M 20 17 V 7 M 3 21 H 21";
+                clicked => {
+                    root.show-stats = true; root.show-settings = false;
+                    root.nav-hidden = false; root.stats-opened(); back-scope.focus();
+                }
+            }
+            NavItem {
+                x: 6px + 3 * nav-pill.slot; width: nav-pill.slot; y: 4px; height: 56px;
+                label: "Settings"; active: dock.selected == 3;
+                icon: "M 3 7 H 6 M 12 7 H 21 M 3 17 H 12 M 18 17 H 21 M 12 7 A 3 3 0 1 1 6 7 A 3 3 0 1 1 12 7 M 18 17 A 3 3 0 1 1 12 17 A 3 3 0 1 1 18 17";
+                clicked => {
+                    root.settings-page = 0; root.show-settings = true; root.show-stats = false;
+                    root.clear-confirmation(); root.nav-hidden = false; back-scope.focus();
+                }
             }
         }
-        NavItem {
-            x: 6px + dock.slot; width: dock.slot; y: 6px; height: 60px;
-            label: "Journal"; active: dock.selected == 1; mood: root.daily-mood;
-            icon: "M 6 21 H 18 Q 20 21 20 19 V 5 Q 20 3 18 3 H 7 Q 4 3 4 6 V 18 Q 4 21 6 21 M 4 18 Q 4 15 7 15 H 20 M 9 7 H 15 M 9 11 H 13";
-            clicked => { root.open-note-sheet(); }
-        }
+
+        // Right: Detached circular Add Habit floating action button
         Rectangle {
-            x: 6px + 2 * dock.slot; width: dock.slot; y: 6px; height: 60px;
+            x: parent.width - 62px; y: 1px;
+            width: 62px; height: 62px;
             accessible-role: button; accessible-label: "Add habit";
             accessible-action-default => { root.begin-add(); }
             Rectangle {
-                width: Math.min(dock.slot - 4px, add-touch.pressed ? 46px : 52px);
-                height: self.width; border-radius: 18px;
+                width: add-touch.pressed ? 54px : 60px;
+                height: self.width;
+                x: (parent.width - self.width) / 2;
+                y: (parent.height - self.height) / 2;
+                border-radius: self.width / 2;
                 background: add-touch.pressed ? Theme.accent-green.darker(10%) : Theme.accent-green;
+                drop-shadow-color: Theme.accent-green.with-alpha(Theme.dark-mode ? 0.35 : 0.30);
+                drop-shadow-blur: 16px; drop-shadow-offset-y: 5px;
                 animate width { duration: Theme.reduced ? 0ms : 120ms; easing: ease-out; }
                 Path {
                     width: 24px; height: 24px; x: (parent.width - self.width)/2; y: self.x;
                     viewbox-width: 24; viewbox-height: 24;
                     commands: "M 12 2 V 22 M 2 12 H 22";
-                    stroke: #0b1416; stroke-width: 2.7px; stroke-line-cap: round;
+                    stroke: #0b1416; stroke-width: 2.8px; stroke-line-cap: round;
                 }
             }
             add-touch := TouchArea { clicked => { root.begin-add(); } }
-        }
-        NavItem {
-            x: 6px + 3 * dock.slot; width: dock.slot; y: 6px; height: 60px;
-            label: "Stats"; active: dock.selected == 3;
-            icon: "M 4 17 V 11 M 12 17 V 3 M 20 17 V 7 M 3 21 H 21";
-            clicked => {
-                root.show-stats = true; root.show-settings = false;
-                root.nav-hidden = false; root.stats-opened(); back-scope.focus();
-            }
-        }
-        NavItem {
-            x: 6px + 4 * dock.slot; width: dock.slot; y: 6px; height: 60px;
-            label: "Settings"; active: dock.selected == 4;
-            icon: "M 3 7 H 6 M 12 7 H 21 M 3 17 H 12 M 18 17 H 21 M 12 7 A 3 3 0 1 1 6 7 A 3 3 0 1 1 12 7 M 18 17 A 3 3 0 1 1 12 17 A 3 3 0 1 1 18 17";
-            clicked => {
-                root.settings-page = 0; root.show-settings = true; root.show-stats = false;
-                root.clear-confirmation(); root.nav-hidden = false; back-scope.focus();
-            }
         }
     }
     // Milestone Celebration Toast (7/14/30/60/100/365d streak or 100% today!)

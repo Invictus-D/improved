@@ -254,7 +254,7 @@ fn reflection_keyboard_water_and_navigation() {
         tap(x, 114.);
     }
 
-    // Exercise the four destinations and the central action through real pointer events.
+    // Exercise the four destinations inside the split pill and the detached Add FAB.
     let reflected = Rc::new(Cell::new(false));
     let opened = reflected.clone();
     ui.on_open_note_sheet(move || opened.set(true));
@@ -263,13 +263,13 @@ fn reflection_keyboard_water_and_navigation() {
     render(800, 0);
     time.set(time.get() + 400);
     render(800, 0);
-    tap(55., 745.);
+    tap(55., 750.);
     assert!(!ui.get_show_stats() && !ui.get_show_settings());
-    tap(125., 745.);
+    tap(124., 750.);
     assert!(reflected.get());
-    tap(265., 745.);
+    tap(194., 750.);
     assert!(ui.get_show_stats());
-    tap(335., 745.);
+    tap(263., 750.);
     assert!(ui.get_show_settings() && !ui.get_show_stats());
     for dark in [true, false] {
         ui.set_manual_dark(dark);
@@ -292,12 +292,12 @@ fn reflection_keyboard_water_and_navigation() {
             )
             .unwrap();
         }
-        let surface = frame[745 * 390 + 32];
+        let surface = frame[750 * 390 + 32];
         assert_eq!(surface.r < 128, dark);
-        let add = frame[735 * 390 + 183];
+        let add = frame[735 * 390 + 345];
         assert!(add.g > add.r && add.g > add.b);
     }
-    tap(195., 745.);
+    tap(345., 750.);
     assert!(ui.get_show_add());
     ui.set_show_add(false);
     ui.set_habit_tool(4);
