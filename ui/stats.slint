@@ -73,11 +73,59 @@ export component StatsView inherits ScrollView {
     property <int> selected-bar-idx: -1;
     property <int> selected-mood-idx: -1;
     property <length> last-stats-y: 0px;
+    property <float> line-reveal: 1;
+    property <bool> line-reveal-pending: false;
+    property <int> prev-bar-count: 0;
+    property <int> prev-graph-days: -999;
+
+    animate line-reveal { duration: Theme.reduced ? 0ms : 520ms; easing: cubic-bezier(0.22, 1, 0.36, 1); }
+
+    function replay-line-anim() {
+        if Theme.reduced {
+            root.line-reveal-pending = false;
+            root.line-reveal = 1;
+        } else {
+            root.line-reveal = 0;
+            root.line-reveal-pending = true;
+        }
+    }
+
+    Timer {
+        interval: 16ms;
+        running: root.line-reveal-pending;
+        triggered => {
+            root.line-reveal-pending = false;
+            root.line-reveal = 1;
+        }
+    }
+
+    init => {
+        root.prev-bar-count = root.weekly-bars.length;
+        root.prev-graph-days = root.graph-days;
+        root.replay-line-anim();
+    }
+
+    changed graph-days => {
+        if root.graph-days != root.prev-graph-days {
+            root.prev-graph-days = root.graph-days;
+            root.replay-line-anim();
+        }
+    }
+
+    changed weekly-bars => {
+        if root.weekly-bars.length != root.prev-bar-count {
+            root.prev-bar-count = root.weekly-bars.length;
+        }
+        root.replay-line-anim();
+    }
 
     changed section => {
         root.content-y = 0px;
         root.last-stats-y = 0px;
         root.nav-hidden = false;
+        if root.section == 0 {
+            root.replay-line-anim();
+        }
     }
 
     width: 100%;
@@ -321,7 +369,7 @@ export component StatsView inherits ScrollView {
             }
         }
 
-        // Completion Bar Chart (sizes/labels by actual bar count, fixes 0% baseline clip)
+        // Completion Animated Line Chart (replaces bar chart; supports 7D/14D/30D/All/Custom)
         if root.section == 0 && root.weekly-bars.length > 0 && (root.habit-stats.length > 0 || root.total-checkins > 0) : StatCard {
             height: comp-stack.preferred-height;
             comp-stack := VerticalLayout {
@@ -341,7 +389,7 @@ export component StatsView inherits ScrollView {
                             overflow: elide;
                         }
                         if root.bucket-days > 1 : Text {
-                            text: "Grouped up to " + root.bucket-days + " days per bar";
+                            text: "Grouped up to " + root.bucket-days + " days per point";
                             color: Theme.text-muted;
                             font-size: 10px;
                             font-weight: 500;
@@ -354,58 +402,210 @@ export component StatsView inherits ScrollView {
                     }
                 }
 
-                HorizontalLayout {
-                    spacing: root.weekly-bars.length <= 7 ? 8px : (root.weekly-bars.length <= 14 ? 4px : 2px);
-                    min-height: 118px;
+                line-chart := Rectangle {
+                    height: root.weekly-bars.length <= 7 ? 152px : 138px;
+                    background: transparent;
 
-                    for bar[bidx] in root.weekly-bars : Rectangle {
-                        horizontal-stretch: 1;
+                    property <int> count: root.weekly-bars.length;
+                    property <length> pad-top: root.weekly-bars.length <= 7 ? 20px : 10px;
+                    property <length> pad-bottom: 24px;
+                    property <length> axis-w: 32px;
+                    property <length> plot-x: self.axis-w;
+                    property <length> plot-w: Math.max(1px, self.width - self.axis-w - 8px);
+                    property <length> plot-h: Math.max(1px, self.height - self.pad-top - self.pad-bottom);
+                    property <length> dot-pad: 6px;
+                    property <int> label-step: self.count <= 7 ? 1 : (self.count <= 14 ? 2 : 5);
+
+                    // Y-axis percentage guides & labels (100%, 50%, 0%)
+                    for tick in [
+                        { pct: 100, lbl: "100%" },
+                        { pct: 50, lbl: "50%" },
+                        { pct: 0, lbl: "0%" },
+                    ] : Rectangle {
+                        x: 0;
+                        y: line-chart.pad-top + line-chart.plot-h * (100 - tick.pct) / 100;
+                        width: line-chart.width;
+                        height: 1px;
                         background: transparent;
 
-                        VerticalLayout {
-                            spacing: 5px;
-                            alignment: end;
+                        Text {
+                            x: 0;
+                            y: -7px;
+                            width: line-chart.axis-w - 6px;
+                            text: tick.lbl;
+                            color: Theme.text-muted;
+                            font-size: 9px;
+                            font-weight: 600;
+                            horizontal-alignment: right;
+                            vertical-alignment: center;
+                        }
 
-                            if root.weekly-bars.length <= 7 : Text {
+                        Rectangle {
+                            x: line-chart.plot-x;
+                            y: 0;
+                            width: line-chart.plot-w;
+                            height: 1px;
+                            background: root.dark-mode ? #ffffff14 : #00000010;
+                        }
+                    }
+
+                    // Selected point vertical guide hairline
+                    if root.selected-bar-idx >= 0 && root.selected-bar-idx < line-chart.count : Rectangle {
+                        property <length> sel-x: line-chart.count <= 1
+                            ? (line-chart.plot-x + line-chart.plot-w / 2)
+                            : (line-chart.plot-x + line-chart.dot-pad + (line-chart.plot-w - line-chart.dot-pad * 2) * root.selected-bar-idx / (line-chart.count - 1));
+                        x: self.sel-x - 0.75px;
+                        y: line-chart.pad-top - 2px;
+                        width: 1.5px;
+                        height: line-chart.plot-h + 4px;
+                        background: Theme.accent-green.with-alpha(root.dark-mode ? 0.35 : 0.28);
+                    }
+
+                    // Animated left-to-right clip reveal for area fill, line segments, and dots
+                    Rectangle {
+                        x: line-chart.plot-x;
+                        y: 0;
+                        width: line-chart.plot-w * root.line-reveal;
+                        height: line-chart.height - line-chart.pad-bottom + 10px;
+                        clip: true;
+
+                        // Area fill + line segments between consecutive points
+                        for bar[bidx] in root.weekly-bars : Rectangle {
+                            visible: bidx > 0;
+                            x: 0;
+                            y: line-chart.pad-top;
+                            width: line-chart.plot-w;
+                            height: line-chart.plot-h;
+                            background: transparent;
+
+                            property <float> vw: line-chart.plot-w / 1px;
+                            property <float> vh: line-chart.plot-h / 1px;
+                            property <float> dp: line-chart.dot-pad / 1px;
+                            property <int> prev-pct: bidx > 0 ? Math.min(100, Math.max(0, root.weekly-bars[bidx - 1].percent)) : 0;
+                            property <int> cur-pct: Math.min(100, Math.max(0, bar.percent));
+                            property <float> x1: line-chart.count <= 1 ? (self.vw / 2) : (self.dp + (self.vw - self.dp * 2) * Math.max(0, bidx - 1) / Math.max(1, line-chart.count - 1));
+                            property <float> x2: line-chart.count <= 1 ? (self.vw / 2) : (self.dp + (self.vw - self.dp * 2) * bidx / Math.max(1, line-chart.count - 1));
+                            property <float> y1: self.vh * (100 - self.prev-pct) / 100;
+                            property <float> y2: self.vh * (100 - self.cur-pct) / 100;
+
+                            // Subtle translucent area fill under segment
+                            Path {
+                                x: 0; y: 0;
+                                width: parent.width;
+                                height: parent.height;
+                                viewbox-x: 0;
+                                viewbox-y: 0;
+                                viewbox-width: Math.max(1, parent.vw);
+                                viewbox-height: Math.max(1, parent.vh);
+                                commands: "M " + parent.x1 + " " + parent.vh + " L " + parent.x1 + " " + parent.y1 + " L " + parent.x2 + " " + parent.y2 + " L " + parent.x2 + " " + parent.vh + " Z";
+                                fill: @linear-gradient(180deg, Theme.accent-green.with-alpha(root.dark-mode ? 0.24 : 0.18) 0%, Theme.accent-green.with-alpha(0.01) 100%);
+                                stroke: transparent;
+                            }
+
+                            // Crisp anti-aliased line stroke
+                            Path {
+                                x: 0; y: 0;
+                                width: parent.width;
+                                height: parent.height;
+                                viewbox-x: 0;
+                                viewbox-y: 0;
+                                viewbox-width: Math.max(1, parent.vw);
+                                viewbox-height: Math.max(1, parent.vh);
+                                commands: "M " + parent.x1 + " " + parent.y1 + " L " + parent.x2 + " " + parent.y2;
+                                stroke: Theme.accent-green;
+                                stroke-width: 2.5px;
+                                stroke-line-cap: round;
+                                stroke-line-join: round;
+                                fill: transparent;
+                            }
+                        }
+
+                        // Data point dots (+ percent label when <= 7 points)
+                        for bar[bidx] in root.weekly-bars : Rectangle {
+                            property <bool> is-selected: root.selected-bar-idx == bidx;
+                            property <int> pct: Math.min(100, Math.max(0, bar.percent));
+                            property <length> cx: line-chart.count <= 1
+                                ? (line-chart.plot-w / 2)
+                                : (line-chart.dot-pad + (line-chart.plot-w - line-chart.dot-pad * 2) * bidx / (line-chart.count - 1));
+                            property <length> cy: line-chart.pad-top + line-chart.plot-h * (100 - self.pct) / 100;
+                            property <color> dot-color: bar.level == 3 ? #22c55e
+                                : bar.level == 2 ? #f59e0b
+                                : bar.level == 1 ? #fb923c
+                                : bar.level == 4 ? (root.dark-mode ? #dc2626 : #ef4444)
+                                : (root.dark-mode ? #71717a : #a1a1aa);
+                            property <length> dot-size: self.is-selected ? 10px
+                                : bar.is-today ? 8px
+                                : (line-chart.count <= 7 ? 7px : (line-chart.count <= 14 ? 5px : 4px));
+
+                            x: self.cx - 18px;
+                            y: 0;
+                            width: 36px;
+                            height: parent.height;
+                            background: transparent;
+
+                            if line-chart.count <= 7 : Text {
+                                x: 0;
+                                y: Math.max(0px, parent.cy - 18px);
+                                width: parent.width;
                                 text: bar.due-count == 0 ? "–" : bar.percent + "%";
-                                color: bar.is-today ? Theme.text-primary : Theme.text-muted;
+                                color: bar.is-today || parent.is-selected ? Theme.text-primary : Theme.text-muted;
                                 font-size: 9px;
                                 font-weight: 700;
                                 horizontal-alignment: center;
                             }
 
+                            // Soft halo ring for active/selected point
+                            if root.selected-bar-idx == bidx : Rectangle {
+                                x: (parent.width - 18px) / 2;
+                                y: parent.cy - 9px;
+                                width: 18px;
+                                height: 18px;
+                                border-radius: 9px;
+                                background: parent.dot-color.with-alpha(0.24);
+                            }
+
+                            // Point marker dot
                             Rectangle {
-                                height: root.weekly-bars.length <= 14 ? 72px : 64px;
-                                border-radius: root.weekly-bars.length <= 7 ? 8px : 5px;
-                                background: root.dark-mode ? #202026 : #f4f4f5;
-                                clip: true;
+                                x: (parent.width - parent.dot-size) / 2;
+                                y: parent.cy - parent.dot-size / 2;
+                                width: parent.dot-size;
+                                height: parent.dot-size;
+                                border-radius: parent.dot-size / 2;
+                                background: parent.dot-color;
+                                border-width: bar.is-today || parent.is-selected ? 2px : 1.5px;
+                                border-color: Theme.surface;
 
-                                Rectangle {
-                                    x: 0;
-                                    width: parent.width;
-                                    height: bar.percent == 0 ? 4px : (parent.height * Math.min(100, Math.max(0, bar.percent)) / 100);
-                                    y: parent.height - self.height;
-                                    border-radius: root.weekly-bars.length <= 7 ? 8px : 5px;
-                                    background: bar.level == 3 ? #22c55e
-                                        : bar.level == 2 ? #f59e0b
-                                        : bar.level == 1 ? #fb923c
-                                        : bar.level == 4 ? (root.dark-mode ? #dc2626cc : #ef4444)
-                                        : (root.dark-mode ? #3f3f46 : #d4d4d8);
-
-                                    animate height { duration: Theme.reduced ? 0ms : 260ms; easing: cubic-bezier(0.22, 1, 0.36, 1); }
-                                    animate y { duration: Theme.reduced ? 0ms : 260ms; easing: cubic-bezier(0.22, 1, 0.36, 1); }
-                                    animate background { duration: Theme.reduced ? 0ms : 200ms; }
-                                }
+                                animate width { duration: Theme.reduced ? 0ms : 180ms; }
+                                animate height { duration: Theme.reduced ? 0ms : 180ms; }
+                                animate y { duration: Theme.reduced ? 0ms : 220ms; easing: cubic-bezier(0.22, 1, 0.36, 1); }
+                                animate background { duration: Theme.reduced ? 0ms : 180ms; }
                             }
+                        }
+                    }
 
-                            Text {
-                                text: bar.label;
-                                color: bar.is-today ? Theme.text-primary : Theme.text-muted;
-                                font-size: root.weekly-bars.length <= 7 ? 11px : 9px;
-                                font-weight: bar.is-today ? 800 : 600;
-                                horizontal-alignment: center;
-                                overflow: elide;
-                            }
+                    // X-axis labels & full-column accessible tap targets (outside clip so taps always work)
+                    for bar[bidx] in root.weekly-bars : Rectangle {
+                        property <length> col-w: line-chart.plot-w / Math.max(1, line-chart.count);
+                        property <length> cx: line-chart.count <= 1
+                            ? (line-chart.plot-x + line-chart.plot-w / 2)
+                            : (line-chart.plot-x + line-chart.dot-pad + (line-chart.plot-w - line-chart.dot-pad * 2) * bidx / (line-chart.count - 1));
+
+                        x: self.cx - self.col-w / 2;
+                        y: 0;
+                        width: self.col-w;
+                        height: line-chart.height;
+                        background: transparent;
+
+                        if line-chart.count <= 7 || Math.mod(bidx, line-chart.label-step) == 0 || bidx == line-chart.count - 1 : Text {
+                            x: -10px;
+                            y: line-chart.height - line-chart.pad-bottom + 6px;
+                            width: parent.width + 20px;
+                            text: bar.label;
+                            color: bar.is-today || root.selected-bar-idx == bidx ? Theme.text-primary : Theme.text-muted;
+                            font-size: line-chart.count <= 7 ? 11px : 9px;
+                            font-weight: bar.is-today || root.selected-bar-idx == bidx ? 800 : 600;
+                            horizontal-alignment: center;
+                            overflow: elide;
                         }
 
                         TouchArea {
