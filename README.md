@@ -1,96 +1,168 @@
-# Improved — Habit Tracker (Android)
+<div align="center">
 
-A fast, minimal, **100% offline** Android habit tracker built with **Slint 1.19 + Rust** and minimal Android Java helpers.
+<img src="assets/logo-round.png" alt="Improved App Logo" width="112" height="112" />
 
-**Version:** `1.1.2 beta`
-**Package:** `com.app.improved`  
-**Author:** Deepak
+# Improved
 
-## Highlights
-- **Today Timeline:** 14 distinct task accent colors, time-slot grouping (`Morning`, `Afternoon`, `Evening`, `Anytime`), live current-time marker, animated Water progress and quick-add buttons, long-press Edit, manual reorder, Skip / Rest day, and Undo delete toast.
-- **Custom Days Frequency:** `Daily`, `Weekdays`, `3x / week`, or custom `M T W T F S S` bitmask schedule.
-- **Stats & Insights:** Habits, Mood, Trends and Calendar tabs. Share a habit report for the selected date range.
-- **Daily Note & Mood Log:** Quick 1-line note & 4-level mood selector (`Low`, `Okay`, `Good`, `Great`).
-- **Smart Local Reminders:** Notification-based reminders with `cute_notification.mp3` sound, **Quiet hours**, **Daily summary**, **`Mark Done` / `Snooze 15m`** quick actions, and `BootReceiver` restore after reboot.
-- **Privacy & Backups:** Zero `INTERNET` permission, zero ads, zero tracking, `allowBackup="false"`, `data_extraction_rules.xml` lockdown, SAF Export / Import TSV, Share backup, and optional weekly local copies.
-- **Branding & Polish:** Bundled **Poppins** typography, `Im.` adaptive & monochrome launcher icon, a floating bottom bar with Today, Journal, Stats and Settings labels, a centered Add Habit button and a theme-aware selection indicator.
+**A fast, minimal, 100% offline habit tracker for Android.**
 
-## Build (Release APK)
-1. Ensure Android SDK (platform `35`, build-tools `35.0.0`), NDK (`29.0.14206865`), `cargo-ndk`, and `aarch64-linux-android` target are installed.
-2. Create your own release keystore and gitignored `android/release-signing.properties`:
+Built with **Slint 1.19** + **Rust** and minimal Android Java helpers — no accounts, no ads, no tracking, and zero `INTERNET` permission.
+
+[![Version](https://img.shields.io/badge/version-1.1.2--beta-22C55E?style=flat-square)](CHANGELOG.md)
+[![Platform](https://img.shields.io/badge/platform-Android-3DDC84?style=flat-square&logo=android&logoColor=white)](ANDROID_CHECKS.md)
+[![Rust](https://img.shields.io/badge/Rust-2021-orange?style=flat-square&logo=rust&logoColor=white)](https://www.rust-lang.org/)
+[![Slint](https://img.shields.io/badge/UI-Slint%201.19-2379F4?style=flat-square)](https://slint.dev/)
+[![Offline](https://img.shields.io/badge/privacy-100%25%20offline-111827?style=flat-square)](#privacy--data)
+
+[Features](#-features) · [Water Tracking](#-water-tracking) · [Statistics](#-statistics) · [Build](#-build-from-source) · [Tech Stack](#-tech-stack--licenses) · [Credits](#-credits)
+
+</div>
+
+---
+
+## ✨ Features
+
+| Area | Highlights |
+| :--- | :--- |
+| **Today Timeline** | 14 distinct task accent colors, time-slot grouping (`Morning`, `Afternoon`, `Evening`, `Anytime`), live current-time marker, animated Water card, long-press Edit, drag-to-reorder, Skip / Rest day, and Undo delete toast. |
+| **Flexible Scheduling** | `Daily`, `Weekdays`, `3x / week`, custom `M T W T F S S` bitmask, custom day intervals (2–31 days), and monthly quotas. |
+| **Stats & Insights** | `Overview`, `Calendar`, and `Insights` tabs with quota-aware completion totals, animated Completion area + line chart, activity heatmap, mood breakdown, and shareable habit reports. |
+| **Journal & Mood** | Daily Reflection with 4-level mood selector (`Low`, `Okay`, `Good`, `Great`), pinned entries, custom tags, full-text search, and local draft auto-save. |
+| **Smart Reminders** | Local notification reminders with `cute_notification.mp3` sound, **Quiet hours**, **Daily summary**, **`Mark Done` / `Snooze 15m`** actions, and `BootReceiver` restore after reboot. |
+| **Widgets & App Lock** | Home-screen check-in widget and optional device-authenticated app lock (biometric / screen lock) with `FLAG_SECURE` lock curtain. |
+| **Privacy & Backups** | Zero `INTERNET` permission, zero ads, zero telemetry, `allowBackup="false"`, `data_extraction_rules.xml` lockdown, SAF Export / Import TSV, Share backup, and optional weekly local copies. |
+| **Design & Polish** | Bundled **Poppins** typography, `Im.` adaptive & monochrome launcher icon, floating bottom navigation bar (`Today`, `Journal`, `Stats`, `Settings`), centered Add Habit button, and theme-aware styling (`System`, `Light`, `Dark`, `AMOLED`). |
+
+---
+
+## 🧭 App Overview
+
+### Navigation & Settings
+
+- **Personalization:** Greeting, launch screen, first weekday, timeline order, and optional monthly streak freeze. Search, Daily Reflection, and streaks remain available even after restoring older backups.
+- **Appearance:** Single theme selector (`System`, `Light`, `Dark`), accent colors, AMOLED black mode, compact layout, larger text, and reduced motion.
+- **Reminders & haptics:** Water reminders, quiet hours, daily summaries, and vibration controls. Dependent options appear automatically when enabled.
+- **Privacy & data:** Device-authenticated app lock, manual SAF backup/restore, optional weekly local copies, and double-tap confirmation for reset/delete actions.
+- **About:** Built-in Privacy Policy and open-source Licenses.
+
+### Check-ins, Targets & Weekly Reviews
+
+- **Edit Past Entries (`Stats → Calendar → Edit`):** Pick a date to set an exact count, or choose *Mark done*, *Skip*, or *Clear entry*.
+- **Planned Targets (`Habit details → Plan targets`):** Schedule future count or volume changes by date without altering how earlier days are evaluated.
+- **Reschedule Today (`Habit details → Move reminder`):** Shift the next reminder to a later time today; the regular schedule resumes tomorrow.
+- **Weekly Review (`Stats → Trends → Weekly review`):** Reflect on what went well, what was difficult, and next week's focus (Monday–Sunday) with navigation across saved weeks.
+
+---
+
+## 💧 Water Tracking
+
+Open **Settings → Reminders & haptics → Edit water goal & times**, or long-press the linked Water habit to configure your daily goal (in `ml`) and schedule:
+
+- **Fixed schedule:** Defaults to `07:00, 12:00, 17:00, 22:00` (24-hour format) with a one-tap **Restore default times** option.
+- **Interval schedule:** `1 hr`, `2 hrs`, or `3 hrs` starting from wake-up time and excluding sleep time (supports overnight windows). Up to two extra reminders merge into the schedule.
+- **Quick logging:** Choose `250 ml`, `500 ml`, `750 ml`, or `1 L` per tap on the Water card. Tap the ring to log intake up to the daily goal, or reset inside the card. Notification and widget actions add `250 ml`.
+- **Smart delivery:** Checks the daily goal, quiet hours, and reminder switches before alerting. The daily goal resets at local midnight.
+
+---
+
+## 📊 Statistics
+
+- **Overview:** Current streak (days with ≥ 80% completion), longest individual habit streak, and lifetime check-ins. The selected date range applies to completion rate, per-habit rates, sharing, and Mood.
+- **Calendar:** Displays the active month with editable past entries.
+- **Insights / Trends:** Long-term completion patterns and heatmaps with fixed colors for completion, missed days, and no data.
+
+> Today and Calendar percentages use scheduled, unskipped habits. Weekly (`3x / week`) and monthly quotas count eligible completions per period, while long histories in *All time* group into at most 30 chart points.
+
+---
+
+## 🔐 Privacy & Data
+
+Improved stores data locally in a **versioned TSV file** inside private app storage, shared by both the app UI and Android notification receivers through the Rust storage module.
+
+<details>
+<summary><strong>Storage format, backups & security details</strong></summary>
+
+- **Atomic writes:** Writes to a temporary file and replaces the previous store only after synchronization. If a save fails, retry from the error banner before closing the app.
+- **Backward compatibility:** Reads legacy 6–9 column rows and older backup versions seamlessly. New saves include dated schedule/target rules (v6), water settings (v5), drafts/pins/descriptions (v4), a persistent water habit association, an ID counter, and a final record count. Export a copy before downgrading to an older build.
+- **Safe restore:** Import validates the entire candidate file before asking to replace data and retains a private backup copy of the previous file. Clearing or purging history attempts to remove that copy as well. Storage and import limit is **32 MiB**.
+- **Weekly local backups:** Off by default. Enable under **Settings → Privacy & data → Weekly backup** to keep `4` or `12` automatic copies in `Downloads/Improved` (Android 10+) or app-specific `Downloads/Improved` (older versions).
+- **Plain-text exports:** Exported and shared files contain notes and mood logs in plain text. Clearing in-app history does not delete exported files. Shared temporary snapshots older than a day are cleaned up on launch.
+- **App Lock:** Uses the device screen lock (with strong biometric auth on Android 11+), hides widget details and reminder actions, and does **not** encrypt local files.
+- **Background save serialization:** Check-ins and draft writes use a pending background snapshot; subsequent writes, imports, or widget operations wait for completion before accessing the store.
+
+</details>
+
+---
+
+## 🛠️ Build from Source
+
+### Prerequisites
+
+- **Android SDK** — Platform `35`, Build-Tools `35.0.0`
+- **Android NDK** — `29.0.14206865`
+- **Rust toolchain** with `aarch64-linux-android` target and [`cargo-ndk`](https://github.com/bbqsrc/cargo-ndk)
+
+### Release APK
+
+1. Create your own release keystore and a gitignored `android/release-signing.properties` file:
    ```properties
    STORE_FILE=/path/to/improved-release.jks
    KEY_ALIAS=improved
    STORE_PASSWORD=<your-password>
    KEY_PASSWORD=<your-password>
    ```
-3. Run:
+2. Build the APK:
    ```bash
    ./build-apk.sh
    ```
    Output: `build/apk/improved-1.1.2-beta.apk`
 
-## Tech Stack & Licenses
-- **Slint UI (1.19)** — GPL-3.0 / Royalty-free / Commercial
-- **Rust (Edition 2021)** — MIT / Apache-2.0
-- **android-activity (0.6)** — MIT / Apache-2.0
-- **jni (0.22)** — MIT / Apache-2.0
-- **Poppins Font Family** — SIL Open Font License 1.1
-- **Android SDK / AlarmManager** — Apache-2.0
+> Use `./build-apk.sh --debug` to build an optimized ARM64 Rust library signed with the local debug key. Keep signing properties private.
 
-## Data and privacy
+### Development Checks
 
-The app keeps a versioned TSV in private storage. Both the app and Android notification receivers use the Rust storage module. It writes a temporary file and replaces the old one only after synchronization. If a save fails, retry from the error banner before closing the app.
+```bash
+cargo fmt -- --check
+cargo clippy --locked --all-targets -- -D warnings
+cargo test --locked
+```
 
-- Existing six- through nine-column habit rows remain readable. The app estimates a legacy habit’s start from its earliest check-in or skip, falling back to the migration day. Older files do not contain prior target or schedule changes.
-- New saves include dated schedule and target rules, a persistent water habit association, an ID counter and a final record count. Export a copy before installing an older build, which may discard these fields.
-- Import validates the whole candidate and asks before replacing data. A private copy of the previous file is retained after restore. Clearing or purging history also attempts to remove that copy. The storage and import limit is 32 MiB.
-- Weekly backup is off by default. Open Settings → Privacy & data → Weekly backup to retain 4 or 12 automatic copies. The app checks on launch and when enabling the feature. Android 10 and newer use Downloads/Improved. Older versions use app-specific Downloads/Improved.
-- Exports and shared files include notes and mood logs in plain text. Clearing history does not delete exported copies. Sharing grants read access to a temporary file. The app cleans up shared snapshots older than a day at launch.
+See [ANDROID_CHECKS.md](ANDROID_CHECKS.md) for device verification steps and [CHANGELOG.md](CHANGELOG.md) for release notes.
 
-## Water tracking
+---
 
-Open **Settings → Reminders & haptics → Edit water goal & times**, or long-press the linked Water habit. Enter a daily goal in ml and save changes.
+## 🧩 Tech Stack & Licenses
 
-- **Fixed** starts with `07:00, 12:00, 17:00, 22:00`. Edit all four in 24-hour format. Use **Restore default times** to revert them.
-- **1 hr**, **2 hrs** and **3 hrs** start at wake-up and exclude sleep time. Overnight windows work too. Up to two extra reminders are merged with the schedule, ignoring duplicates and times outside the interval window.
-- Tap the Water card to choose 250 ml, 500 ml, 750 ml or 1 L per tap. Tap the ring to log the saved amount up to the selected day’s goal. Reset intake is available inside the card. Water notification and widget actions add 250 ml.
-- The app checks the daily goal before delivering a reminder. Quiet hours and both reminder switches apply. Android may delay alarms. The goal resets at local midnight even when an interval crosses midnight.
-- Version 5 backups store water amounts in ml and include both schedules. For earlier backups the app treats a count as one litre unless the unit was explicitly ml. Dated goal changes and prior intake use the same conversion.
+| Technology | Role | License |
+| :--- | :--- | :--- |
+| [**Slint UI**](https://slint.dev/) `(1.19)` | Native cross-platform UI toolkit | GPL-3.0 / Royalty-free / Commercial |
+| [**Rust**](https://www.rust-lang.org/) `(Edition 2021)` | Core logic, stats & atomic persistence | MIT / Apache-2.0 |
+| [**android-activity**](https://crates.io/crates/android-activity) `(0.6)` | Android NativeActivity lifecycle bridge | MIT / Apache-2.0 |
+| [**jni**](https://crates.io/crates/jni) `(0.22)` | Rust ↔ Android Java interop | MIT / Apache-2.0 |
+| [**Poppins**](https://fonts.google.com/specimen/Poppins) | Bundled app & logo typography | SIL Open Font License 1.1 |
+| **Android SDK / AlarmManager** | Notifications, SAF backups, widgets & haptics | Apache-2.0 |
 
-## Settings
+---
 
-- **Personalization** controls the greeting, launch screen, first weekday, timeline order and optional monthly streak freeze. Search, Daily Reflection and streaks are always available, including after restoring older backups.
-- **Appearance** has one theme selector for System, Light and Dark, plus accent colors, AMOLED black, compact layout, larger text and reduced motion.
-- **Reminders & haptics** groups Water, quiet hours, daily summaries and vibration. Dependent controls appear when enabled.
-- **Privacy & data** contains app lock and backups. Save backup opens Android’s file picker. Reset and deletion actions require a second tap.
-- **About** includes the privacy policy and licenses.
+## 🙏 Credits
 
-## Reading statistics
+Built with love using [**Slint UI**](https://slint.dev/) — a declarative, lightweight GUI toolkit for native apps.
 
-Habits shows the current streak of days with at least 80% completion, the longest streak for an individual habit and lifetime check-ins. The date range applies to completion, per-habit rates, sharing and Mood. Trends shows long-term patterns. Calendar uses the displayed month.
+<p align="center">
+  <a href="https://slint.dev/">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="assets/MadeWithSlint-logo-dark.svg" />
+      <source media="(prefers-color-scheme: light)" srcset="assets/MadeWithSlint-logo-light.svg" />
+      <img alt="Made with Slint" src="assets/MadeWithSlint-logo-light.svg" width="220" />
+    </picture>
+  </a>
+</p>
 
-Today and calendar percentages use scheduled, unskipped habits. Three-times-weekly habits show daily activity and a separate weekly quota. The per-habit rate counts up to three completed days per calendar week, capped by the number of eligible days in the selected range. All time groups long histories into at most 30 bars. Week start follows the device on first launch and can be changed in Settings.
+---
 
-## Development checks
+<div align="center">
 
-Run `cargo fmt -- --check`, `cargo clippy --locked --all-targets -- -D warnings`, and `cargo test --locked`. With the Android toolchain above, `./build-apk.sh --debug` builds an optimized ARM64 Rust library and signs the APK with the local debug key. Release signing passes password environment variable names to apksigner. Keep signing properties private.
+**Improved** · `com.app.improved` · Version `1.1.2 beta`  
+Made by **Deepak** ([`@Invictus-D`](https://github.com/Invictus-D))
 
-See [Android verification](ANDROID_CHECKS.md) for device checks.
-
-## Personalization and privacy
-
-- Long press to edit, skip or delete a habit. Drag the habit icon to reorder. Pausing and archiving take effect on the current date. Use the corresponding Today filter to bring habits back.
-- New habit fields support an interval of 2–31 days, monthly goals, two extra reminder times, a description and an optional unit. Monthly rates count up to the chosen quota per month. The activity grid shows individual days. The missed-day summary excludes flexible quotas.
-- Open Daily Reflection to search saved entries and filter pins. Expand the editor for custom tags. Drafts are saved locally while typing and on closing the sheet. Version 4 backups include drafts, pins and descriptions in plain text.
-- App lock uses the device screen lock, with strong biometric authentication available on Android 11 and newer. It hides widget details and reminder actions. It does not encrypt files. Device lock settings stay on the device.
-- Today check-ins and draft writes use a single pending background snapshot. The next write, import or widget operation waits for that snapshot before accessing the store.
-
-## Check-ins, targets and weekly reviews
-
-- **Stats → Calendar → Edit** opens a habit entry for the selected date. Enter the exact count or choose Mark done, Skip, or Clear entry. Available rows include scheduled habits and entries with recorded progress or a skip.
-- **Habit details → Plan targets** schedules a count or volume for a future date. You can save several dates and remove individual future changes by entering their date. Past check-ins are evaluated against the target that applied on their date.
-- **Habit details → Move reminder** moves the next scheduled reminder to a later time today. The regular schedule resumes tomorrow. Quiet hours and the Water reminder window still apply.
-- **Stats → Trends → Weekly review** saves what went well, what was difficult, and a focus for next week. Reviews use Monday through Sunday. Use Previous week and Next week to revisit saved reviews.
-
-Version 6 backup files include planned targets and weekly reviews as plain text. The app can read previous backup versions. Save a separate copy before switching back to an older app build.
+</div>
