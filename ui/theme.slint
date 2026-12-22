@@ -13,14 +13,14 @@ export global Theme {
     in property <bool> amoled;
     in property <bool> compact;
     in property <int> accent-index;
-    // Core Palette (warm obsidian harmonized with the Sunset Streak icon)
-    out property <color> bg: root.dark-mode ? (root.amoled ? #000000 : #100d0e) : #faf8f6;
-    out property <color> surface: root.dark-mode ? #171314 : #ffffff;
-    out property <color> surface-modal: root.dark-mode ? #181416 : #ffffff;
-    out property <color> surface-muted: root.dark-mode ? #231d1f : #f0ecea;
-    out property <color> surface-done: root.dark-mode ? #151112 : #f4f1ef;
-    out property <color> border: root.dark-mode ? #292224 : #e7e2df;
-    out property <color> border-strong: root.dark-mode ? #43373b : #d6cfcb;
+    // Core Palette
+    out property <color> bg: root.dark-mode ? (root.amoled ? #000000 : #0e0e11) : #f8f7f5;
+    out property <color> surface: root.dark-mode ? #151519 : #ffffff;
+    out property <color> surface-modal: root.dark-mode ? #16161a : #ffffff;
+    out property <color> surface-muted: root.dark-mode ? #202026 : #ececef;
+    out property <color> surface-done: root.dark-mode ? #141418 : #f1f1f4;
+    out property <color> border: root.dark-mode ? #24242a : #e4e4e7;
+    out property <color> border-strong: root.dark-mode ? #3f3f46 : #d4d4d8;
 
     out property <color> text-primary: root.dark-mode ? #fafafa : #09090b;
     out property <color> text-done: root.dark-mode ? #d8d8de : #3f3f46;
@@ -34,15 +34,10 @@ export global Theme {
     out property <color> selected-fg: root.dark-mode ? #fafafa : #fafafa;
     out property <color> shadow-color: root.dark-mode ? #00000060 : #00000022;
 
-    // Sunset Streak Brand Palette
-    out property <color> sunset-amber: #fbbf24;
-    out property <color> sunset-orange: #f97316;
-    out property <color> sunset-coral: #fb7185;
-
-    // Semantic Status Colors (default accent 0 = Sunset Orange)
+    // Semantic Status Colors
     out property <color> accent-green: root.accent-index == 1 ? #38bdf8
         : root.accent-index == 2 ? #a78bfa : root.accent-index == 3 ? #fb7185
-        : root.accent-index == 4 ? #f59e0b : root.accent-index == 5 ? #22c55e : #f97316;
+        : root.accent-index == 4 ? #f59e0b : root.accent-index == 5 ? #2dd4bf : #22c55e;
     out property <color> accent-amber: #f59e0b;
     out property <color> accent-red: #ef4444;
 
