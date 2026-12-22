@@ -40,10 +40,9 @@ export component JournalView inherits Rectangle {
         padding-bottom: Math.max(0px, root.keyboard-overlap);
         spacing: 14px;
 
-        // Clean Editorial Header
+        // Clean Editorial Header (tight right-aligned Star + Search buttons)
         HorizontalLayout {
             vertical-stretch: 0;
-            alignment: space-between;
             spacing: 10px;
 
             VerticalLayout {
@@ -64,56 +63,62 @@ export component JournalView inherits Rectangle {
                 }
             }
 
-            // Pinned filter circle button
-            Rectangle {
-                width: 38px;
-                height: 38px;
-                y: 8px;
-                border-radius: 19px;
-                background: root.pinned-only ? Theme.accent-green.with-alpha(root.dark-mode ? 0.22 : 0.16) : Theme.surface;
-                border-width: 1px;
-                border-color: root.pinned-only ? Theme.accent-green : Theme.border;
-                Path {
-                    width: 16px; height: 16px; x: 11px; y: 11px;
-                    viewbox-width: 24; viewbox-height: 24;
-                    commands: "M 12 2 L 15 9 L 22 9.5 L 16.5 14.2 L 18.2 21 L 12 17.3 L 5.8 21 L 7.5 14.2 L 2 9.5 L 9 9 Z";
-                    stroke: root.pinned-only ? Theme.accent-green : Theme.text-secondary;
-                    stroke-width: 1.9px;
-                    stroke-line-join: round;
-                    fill: root.pinned-only ? Theme.accent-green.with-alpha(0.35) : transparent;
-                }
-                TouchArea {
-                    accessible-role: button;
-                    accessible-label: "Toggle pinned reflections";
-                    accessible-checked: root.pinned-only;
-                    clicked => { root.pinned-only = !root.pinned-only; }
-                }
-            }
+            HorizontalLayout {
+                horizontal-stretch: 0;
+                spacing: 8px;
+                alignment: end;
 
-            // Search toggle circle button
-            Rectangle {
-                width: 38px;
-                height: 38px;
-                y: 8px;
-                border-radius: 19px;
-                background: (root.show-search || root.search-query != "") ? Theme.accent-green.with-alpha(root.dark-mode ? 0.22 : 0.16) : Theme.surface;
-                border-width: 1px;
-                border-color: (root.show-search || root.search-query != "") ? Theme.accent-green : Theme.border;
-                Path {
-                    width: 16px; height: 16px; x: 11px; y: 11px;
-                    viewbox-width: 24; viewbox-height: 24;
-                    commands: "M 11 19 A 8 8 0 1 1 11 3 A 8 8 0 0 1 11 19 Z M 21 21 L 16.65 16.65";
-                    stroke: (root.show-search || root.search-query != "") ? Theme.accent-green : Theme.text-secondary;
-                    stroke-width: 2px;
-                    stroke-line-cap: round;
-                    fill: transparent;
+                // Pinned filter circle button
+                Rectangle {
+                    width: 38px;
+                    height: 38px;
+                    y: 8px;
+                    border-radius: 19px;
+                    background: root.pinned-only ? Theme.accent-green.with-alpha(root.dark-mode ? 0.22 : 0.16) : Theme.surface;
+                    border-width: 1px;
+                    border-color: root.pinned-only ? Theme.accent-green : Theme.border;
+                    Path {
+                        width: 16px; height: 16px; x: 11px; y: 11px;
+                        viewbox-width: 24; viewbox-height: 24;
+                        commands: "M 12 2 L 15 9 L 22 9.5 L 16.5 14.2 L 18.2 21 L 12 17.3 L 5.8 21 L 7.5 14.2 L 2 9.5 L 9 9 Z";
+                        stroke: root.pinned-only ? Theme.accent-green : Theme.text-secondary;
+                        stroke-width: 1.9px;
+                        stroke-line-join: round;
+                        fill: root.pinned-only ? Theme.accent-green.with-alpha(0.35) : transparent;
+                    }
+                    TouchArea {
+                        accessible-role: button;
+                        accessible-label: "Toggle pinned reflections";
+                        accessible-checked: root.pinned-only;
+                        clicked => { root.pinned-only = !root.pinned-only; }
+                    }
                 }
-                TouchArea {
-                    accessible-role: button;
-                    accessible-label: "Search journal entries";
-                    clicked => {
-                        root.show-search = !root.show-search;
-                        if !root.show-search { root.search-query = ""; }
+
+                // Search toggle circle button
+                Rectangle {
+                    width: 38px;
+                    height: 38px;
+                    y: 8px;
+                    border-radius: 19px;
+                    background: (root.show-search || root.search-query != "") ? Theme.accent-green.with-alpha(root.dark-mode ? 0.22 : 0.16) : Theme.surface;
+                    border-width: 1px;
+                    border-color: (root.show-search || root.search-query != "") ? Theme.accent-green : Theme.border;
+                    Path {
+                        width: 16px; height: 16px; x: 11px; y: 11px;
+                        viewbox-width: 24; viewbox-height: 24;
+                        commands: "M 11 19 A 8 8 0 1 1 11 3 A 8 8 0 0 1 11 19 Z M 21 21 L 16.65 16.65";
+                        stroke: (root.show-search || root.search-query != "") ? Theme.accent-green : Theme.text-secondary;
+                        stroke-width: 2px;
+                        stroke-line-cap: round;
+                        fill: transparent;
+                    }
+                    TouchArea {
+                        accessible-role: button;
+                        accessible-label: "Search journal entries";
+                        clicked => {
+                            root.show-search = !root.show-search;
+                            if !root.show-search { root.search-query = ""; }
+                        }
                     }
                 }
             }
@@ -269,8 +274,8 @@ export component JournalView inherits Rectangle {
                                         y: (parent.height - self.height) / 2;
                                         border-radius: self.width / 2;
                                         background: Theme.mood-color(m.id);
-                                        opacity: root.edit-mood == 0 || root.edit-mood == m.id ? 1.0 : 0.36;
-                                        border-width: root.edit-mood == m.id ? 2px : 0px;
+                                        opacity: root.edit-mood == 0 || root.edit-mood == m.id ? 1.0 : 0.90;
+                                        border-width: root.edit-mood == m.id ? 2.2px : 0px;
                                         border-color: root.dark-mode ? #ffffff : Theme.text-primary;
                                         animate width { duration: Theme.reduced ? 0ms : 160ms; }
                                         animate opacity { duration: Theme.reduced ? 0ms : 160ms; }
@@ -305,7 +310,7 @@ export component JournalView inherits Rectangle {
                         }
 
                         Rectangle {
-                            height: 92px;
+                            height: 76px;
                             background: transparent;
                             clip: true;
                             editor := TextInput {
@@ -337,17 +342,24 @@ export component JournalView inherits Rectangle {
                             HorizontalLayout {
                                 spacing: 6px;
                                 horizontal-stretch: 1;
-                                for tag in ["#Focused", "#Grateful", "#Calm"] : Rectangle {
+                                for tag[ti] in ["#Focused", "#Grateful", "+ Tag"] : Rectangle {
+                                    property <bool> is-on: ti < 2;
                                     height: 26px;
-                                    width: t-lbl.preferred-width + 16px;
+                                    width: t-lbl.preferred-width + 18px;
                                     border-radius: 13px;
                                     y: 3px;
-                                    background: Theme.surface-muted;
+                                    background: self.is-on
+                                        ? #38bdf8.with-alpha(root.dark-mode ? 0.16 : 0.12)
+                                        : Theme.surface-muted;
                                     border-width: 1px;
-                                    border-color: Theme.border;
+                                    border-color: self.is-on
+                                        ? #38bdf8.with-alpha(0.65)
+                                        : Theme.border;
                                     t-lbl := Text {
                                         text: tag;
-                                        color: Theme.text-secondary;
+                                        color: parent.is-on
+                                            ? (root.dark-mode ? #38bdf8 : #0369a1)
+                                            : Theme.text-muted;
                                         font-size: 10px;
                                         font-weight: 600;
                                         horizontal-alignment: center;
@@ -355,10 +367,12 @@ export component JournalView inherits Rectangle {
                                     }
                                     TouchArea {
                                         clicked => {
-                                            root.dirty-note = true;
-                                            root.edit-note-text = root.edit-note-text == ""
-                                                ? tag
-                                                : root.edit-note-text + " " + tag;
+                                            if ti < 2 {
+                                                root.dirty-note = true;
+                                                root.edit-note-text = root.edit-note-text == ""
+                                                    ? tag
+                                                    : root.edit-note-text + " " + tag;
+                                            }
                                         }
                                     }
                                 }
@@ -425,9 +439,9 @@ export component JournalView inherits Rectangle {
                         x: 22px;
                         width: parent.width - 22px;
                         border-radius: 18px;
-                        background: entry.is-selected ? Theme.surface-muted : Theme.surface;
+                        background: Theme.surface;
                         border-width: 1px;
-                        border-color: entry.is-selected ? Theme.accent-green.with-alpha(0.55) : Theme.border;
+                        border-color: Theme.border;
 
                         TouchArea {
                             accessible-role: button;
