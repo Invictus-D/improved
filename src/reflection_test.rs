@@ -295,7 +295,7 @@ fn reflection_keyboard_water_and_navigation() {
         let surface = frame[745 * 390 + 32];
         assert_eq!(surface.r < 128, dark);
         let add = frame[735 * 390 + 183];
-        assert!(add.g > add.r && add.g > add.b);
+        assert!(add.r > add.g && add.g > add.b);
     }
     tap(195., 745.);
     assert!(ui.get_show_add());

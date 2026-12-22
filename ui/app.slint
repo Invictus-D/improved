@@ -820,7 +820,7 @@ export component MainWindow inherits Window {
                         Text { text: "Accent color"; height: 32px; vertical-alignment: center; color: Theme.text-muted; font-size: 12px; font-weight: 700; }
                         HorizontalLayout {
                             height: 44px;
-                            for swatch[i] in [{c:#22c55e,n:"Green"},{c:#38bdf8,n:"Blue"},{c:#a78bfa,n:"Violet"},{c:#fb7185,n:"Pink"},{c:#f59e0b,n:"Amber"},{c:#2dd4bf,n:"Teal"}] : Rectangle {
+                            for swatch[i] in [{c:#f97316,n:"Sunset"},{c:#38bdf8,n:"Blue"},{c:#a78bfa,n:"Violet"},{c:#fb7185,n:"Coral"},{c:#f59e0b,n:"Amber"},{c:#22c55e,n:"Green"}] : Rectangle {
                                 Rectangle {
                                     width: 32px; height: 32px; border-radius: 16px; background: swatch.c;
                                     if Theme.accent-index == i : Path { width: 16px; height: 12px; x: 8px; y: 10px; viewbox-width: 16; viewbox-height: 12; commands: "M 1 6 L 6 11 L 15 1"; stroke: #111116; stroke-width: 2.5px; fill: transparent; }
@@ -983,7 +983,7 @@ export component MainWindow inherits Window {
                             stroke-width: 2px;
                             stroke-line-cap: round;
                             stroke-line-join: round;
-                            fill: #22c55e22;
+                            fill: Theme.accent-green.with-alpha(0.14);
                         }
                     }
                 }
@@ -1139,9 +1139,9 @@ export component MainWindow inherits Window {
         width: parent.width - 48px;
         height: 46px;
         border-radius: 23px;
-        background: root.dark-mode ? #12261a : #ecfdf5;
+        background: root.dark-mode ? #241712 : #fff7ed;
         border-width: 1px;
-        border-color: #22c55e88;
+        border-color: Theme.accent-green.with-alpha(0.55);
         drop-shadow-blur: 14px;
         drop-shadow-offset-y: 4px;
         drop-shadow-color: Theme.shadow-color;
@@ -1161,7 +1161,7 @@ export component MainWindow inherits Window {
             }
             Text {
                 text: root.milestone-label;
-                color: root.dark-mode ? #bbf7d0 : #166534;
+                color: root.dark-mode ? #fed7aa : #9a3412;
                 font-size: Theme.large ? 13px + 2px : 13px;
                 font-weight: 700;
                 vertical-alignment: center;
@@ -3538,11 +3538,11 @@ export component MainWindow inherits Window {
                         width: 82px;
                         height: 82px;
                         border-radius: 28px;
-                        background: #22c55e1e;
+                        background: @linear-gradient(135deg, #fbbf241e 0%, #f973161e 50%, #fb71851e 100%);
                         border-width: 1px;
-                        border-color: #22c55e55;
+                        border-color: Theme.sunset-orange.with-alpha(0.40);
                         drop-shadow-blur: 24px;
-                        drop-shadow-color: #22c55e28;
+                        drop-shadow-color: Theme.sunset-orange.with-alpha(0.22);
 
                         Path {
                             x: 22px;
@@ -3558,7 +3558,7 @@ export component MainWindow inherits Window {
                             stroke-width: 2px;
                             stroke-line-cap: round;
                             stroke-line-join: round;
-                            fill: #22c55e30;
+                            fill: Theme.sunset-coral.with-alpha(0.22);
                         }
                     }
                 }
@@ -3598,7 +3598,7 @@ export component MainWindow inherits Window {
                             padding-left: 16px;
                             padding-right: 16px;
                             spacing: 12px;
-                            Rectangle { width: 8px; height: 8px; border-radius: 4px; y: 20px; background: #22c55e; }
+                            Rectangle { width: 8px; height: 8px; border-radius: 4px; y: 20px; background: Theme.sunset-orange; }
                             Text { text: "Daily timeline, streaks & freeze protection"; color: Theme.text-primary; font-size: Theme.large ? 13px + 2px : 13px; font-weight: 600; vertical-alignment: center; overflow: elide; }
                         }
                     }
