@@ -168,7 +168,7 @@ fn reflection_keyboard_water_and_navigation() {
             );
             assert!(rows[bar - 38..bar - 12].iter().any(|row| row[20..65]
                 .iter()
-                .filter(|p| rgb(p) == [34, 197, 94])
+                .filter(|p| rgb(p) == [34, 184, 229])
                 .count()
                 > 10));
             assert!(rows[..bar - 50].iter().any(|row| row[25..55]

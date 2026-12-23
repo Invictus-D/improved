@@ -94,14 +94,14 @@ export component TimelineRow inherits Rectangle {
     // Color matched per task icon via centralized Theme helpers
     property <color> accent: root.habit.water ? Theme.water : Theme.habit-color(root.habit.color-id, root.habit.icon-id);
     property <color> accent-bg: root.habit.color-id < 0 && root.habit.icon-id == 8
-        ? (root.dark-mode ? #ffffff20 : #09090b14)
-        : root.accent.with-alpha(0.14);
+        ? (root.dark-mode ? #ffffff28 : #09090b1a)
+        : root.accent.with-alpha(0.20);
     property <color> card-tint: root.habit.color-id < 0 && root.habit.icon-id == 8
-        ? (root.dark-mode ? #ffffff12 : #09090b0c)
-        : root.accent.with-alpha(0.085);
+        ? (root.dark-mode ? #ffffff18 : #09090b10)
+        : root.accent.with-alpha(root.dark-mode ? 0.14 : 0.12);
     property <color> card-border: root.habit.color-id < 0 && root.habit.icon-id == 8
-        ? (root.dark-mode ? #ffffff36 : #09090b28)
-        : root.accent.with-alpha(0.25);
+        ? (root.dark-mode ? #ffffff44 : #09090b36)
+        : root.accent.with-alpha(root.dark-mode ? 0.42 : 0.36);
 
     property <length> row-top: root.habit.group-header != "" ? 28px : 0px;
 
@@ -243,9 +243,9 @@ export component TimelineRow inherits Rectangle {
         border-radius: 18px;
         background: card-touch.pressed
             ? (root.dark-mode ? #22222a : #ececef)
-            : Theme.timeline-card;
+            : root.habit.completed ? root.card-tint : Theme.timeline-card;
         border-width: 1px;
-        border-color: Theme.border;
+        border-color: root.habit.completed ? root.card-border : Theme.border;
 
         animate background { duration: Theme.reduced ? 0ms : 150ms; easing: cubic-bezier(0.22, 1, 0.36, 1); }
 
@@ -260,13 +260,13 @@ export component TimelineRow inherits Rectangle {
             height: ring-size;
             border-radius: ring-size / 2;
             background: root.habit.completed
-                ? Theme.success
+                ? root.accent
                 : (root.habit.target-count > 1 && root.habit.tap-count > 0
-                    ? root.accent.with-alpha(root.dark-mode ? 0.20 : 0.14)
+                    ? root.accent.with-alpha(root.dark-mode ? 0.24 : 0.18)
                     : transparent);
             border-width: root.habit.completed ? 0px : (root.habit.target-count > 1 ? 2.5px : 2.2px);
             border-color: root.habit.target-count > 1
-                ? root.accent.with-alpha(root.dark-mode ? 0.42 : 0.34)
+                ? root.accent.with-alpha(root.dark-mode ? 0.50 : 0.42)
                 : root.accent;
 
             animate width { duration: Theme.reduced ? 0ms : 130ms; easing: cubic-bezier(0.22, 1, 0.36, 1); }
@@ -301,7 +301,9 @@ export component TimelineRow inherits Rectangle {
 
             Text {
                 text: "✓";
-                color: #0b1416;
+                color: (root.habit.color-id < 0 && root.habit.icon-id == 8)
+                    ? (root.dark-mode ? #09090b : #fafafa)
+                    : #0b1416;
                 opacity: root.habit.completed ? 1.0 : 0.0;
                 font-size: 15px;
                 font-weight: 800;
@@ -549,10 +551,10 @@ export component HeatTile inherits Rectangle {
     border-radius: 10px;
     background: !root.cell.in-month
         ? transparent
-        : root.cell.level == 4 ? (root.dark-mode ? #7f1d1d88 : #fecaca)
-        : root.cell.level == 3 ? #22c55eca
-        : root.cell.level == 2 ? #22c55e82
-        : root.cell.level == 1 ? #22c55e48
+        : root.cell.level == 4 ? (root.dark-mode ? #dc262699 : #f87171)
+        : root.cell.level == 3 ? #22c55ee6
+        : root.cell.level == 2 ? #22c55ea3
+        : root.cell.level == 1 ? #22c55e66
         : (root.dark-mode ? #1c1c20 : #e4e4e7);
     border-width: root.cell.in-month && (root.is-selected || root.cell.is-today) ? 2px : 0px;
     border-color: root.is-selected

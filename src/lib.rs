@@ -1237,7 +1237,7 @@ fn android_main(app: slint::android::AndroidApp) {
         graph_days: 7,
         selected_day: today,
         last_today: today,
-        selected_cal_day: 0,
+        selected_cal_day: today,
         note_edit_day: 0,
         cal_year,
         cal_month,
@@ -1615,6 +1615,11 @@ fn android_main(app: slint::android::AndroidApp) {
             {
                 let mut st = state.borrow_mut();
                 let _transaction = begin_change(&mut st);
+                let today = today_epoch_day();
+                let (y, m, _) = format_epoch_day_parts(today);
+                if st.selected_cal_day == 0 && st.cal_year == y && st.cal_month == m {
+                    st.selected_cal_day = today;
+                }
             }
             if let Some(w) = weak.upgrade() {
                 sync_ui(&w, &mut state.borrow_mut());
@@ -1708,9 +1713,15 @@ fn android_main(app: slint::android::AndroidApp) {
             } else {
                 st.cal_month -= 1;
             }
-            st.selected_cal_day = 0;
+            let today = today_epoch_day();
+            let (y, m, _) = format_epoch_day_parts(today);
+            st.selected_cal_day = if st.cal_year == y && st.cal_month == m {
+                today
+            } else {
+                0
+            };
             if let Some(w) = weak.upgrade() {
-                stats::refresh_calendar(&w, &st, today_epoch_day());
+                stats::refresh_calendar(&w, &st, today);
             }
         });
     }
@@ -1726,9 +1737,15 @@ fn android_main(app: slint::android::AndroidApp) {
             } else {
                 st.cal_month += 1;
             }
-            st.selected_cal_day = 0;
+            let today = today_epoch_day();
+            let (y, m, _) = format_epoch_day_parts(today);
+            st.selected_cal_day = if st.cal_year == y && st.cal_month == m {
+                today
+            } else {
+                0
+            };
             if let Some(w) = weak.upgrade() {
-                stats::refresh_calendar(&w, &st, today_epoch_day());
+                stats::refresh_calendar(&w, &st, today);
             }
         });
     }

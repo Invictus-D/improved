@@ -228,53 +228,55 @@ export component StatsView inherits ScrollView {
 
         // ==================== TAB 0: OVERVIEW (Bento Analytics Studio) ====================
         if root.section == 0 : HorizontalLayout {
-            height: 160px;
+            height: 176px;
             spacing: 10px;
 
             // Left Hero Card: Big Sunset Completion Ring + delta pill
             BentoCard {
                 horizontal-stretch: 1;
                 VerticalLayout {
-                    padding: 14px;
-                    spacing: 10px;
+                    padding: 10px;
+                    spacing: 8px;
                     alignment: center;
 
                     HorizontalLayout {
                         alignment: center;
                         ring := Rectangle {
-                            width: 90px; height: 90px;
+                            property <length> size: root.period-delta-label != "" ? 116px : 128px;
+                            width: self.size;
+                            height: self.size;
                             property <int> pct: Math.min(100, Math.max(0, root.period-rate));
                             property <float> ang: self.pct * 3.6;
-                            property <float> ex: 42 + 34 * Math.sin(self.ang * 1deg);
-                            property <float> ey: 42 - 34 * Math.cos(self.ang * 1deg);
+                            property <float> ex: 60 + 48 * Math.sin(self.ang * 1deg);
+                            property <float> ey: 60 - 48 * Math.cos(self.ang * 1deg);
                             property <int> lg: self.pct > 50 ? 1 : 0;
 
                             Path {
-                                width: 90px; height: 90px; viewbox-width: 84; viewbox-height: 84;
-                                commands: "M 42 8 A 34 34 0 1 1 41.99 8 Z";
+                                width: parent.width; height: parent.height; viewbox-width: 120; viewbox-height: 120;
+                                commands: "M 60 12 A 48 48 0 1 1 59.99 12 Z";
                                 stroke: Theme.border;
-                                stroke-width: 8px;
+                                stroke-width: 10px;
                                 fill: transparent;
                             }
                             if ring.pct > 0 && ring.pct < 100 : Path {
-                                width: 90px; height: 90px; viewbox-width: 84; viewbox-height: 84;
-                                commands: "M 42 8 A 34 34 0 " + ring.lg + " 1 " + ring.ex + " " + ring.ey;
+                                width: parent.width; height: parent.height; viewbox-width: 120; viewbox-height: 120;
+                                commands: "M 60 12 A 48 48 0 " + ring.lg + " 1 " + ring.ex + " " + ring.ey;
                                 stroke: Theme.accent;
-                                stroke-width: 8px;
+                                stroke-width: 10px;
                                 stroke-line-cap: round;
                                 fill: transparent;
                             }
                             if ring.pct >= 100 : Path {
-                                width: 90px; height: 90px; viewbox-width: 84; viewbox-height: 84;
-                                commands: "M 42 8 A 34 34 0 1 1 41.99 8 Z";
+                                width: parent.width; height: parent.height; viewbox-width: 120; viewbox-height: 120;
+                                commands: "M 60 12 A 48 48 0 1 1 59.99 12 Z";
                                 stroke: Theme.accent;
-                                stroke-width: 8px;
+                                stroke-width: 10px;
                                 fill: transparent;
                             }
                             Text {
                                 text: ring.pct + "%";
                                 color: Theme.text-primary;
-                                font-size: 18px;
+                                font-size: 23px;
                                 font-weight: 800;
                                 horizontal-alignment: center;
                                 vertical-alignment: center;
@@ -605,7 +607,9 @@ export component StatsView inherits ScrollView {
                         height: 26px;
                         Rectangle {
                             width: 8px; height: 8px; border-radius: 4px; y: 11px;
-                            background: item.skipped ? Theme.text-muted : item.completed ? Theme.success : Theme.accent-red;
+                            background: item.skipped ? Theme.text-muted
+                                : item.completed ? (item.water ? Theme.water : Theme.habit-color(item.color-id, item.icon-id))
+                                : Theme.accent-red;
                         }
                         Text { horizontal-stretch: 1; text: item.title; color: Theme.text-primary; font-size: 12.5px; font-weight: 600; vertical-alignment: center; overflow: elide; }
                         Text { horizontal-stretch: 0; horizontal-alignment: right; text: item.status; color: item.skipped ? Theme.text-muted : item.completed ? Theme.success-text : Theme.error-text; font-size: 10.5px; font-weight: 700; vertical-alignment: center; }
@@ -622,10 +626,10 @@ export component StatsView inherits ScrollView {
             property <int> columns: root.detailed || self.width >= 650px ? 52 : 26;
             property <length> tile-size: Math.clamp(7px, (self.width - 32px - 50px) / 26, 11px);
             property <color> empty: root.dark-mode ? #1c1c23 : #e4e4e7;
-            property <color> low: root.dark-mode ? #144228 : #b1e6c3;
-            property <color> medium: root.dark-mode ? #167640 : #62cf8b;
-            property <color> high: root.dark-mode ? #22c55e : #168044;
-            property <color> missed: root.dark-mode ? #991b1b : #fca5a5;
+            property <color> low: root.dark-mode ? #15803d66 : #86efac;
+            property <color> medium: root.dark-mode ? #16a34ab0 : #34d399;
+            property <color> high: root.dark-mode ? #22c55e : #15803d;
+            property <color> missed: root.dark-mode ? #dc2626cc : #f87171;
 
             VerticalLayout {
                 padding: 16px;

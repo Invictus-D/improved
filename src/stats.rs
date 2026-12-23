@@ -265,11 +265,17 @@ pub(super) fn refresh_selected_day(window: &MainWindow, state: &AppState, today:
                 id: h.id,
                 title: SharedString::from(h.title.as_str()),
                 category: h.category,
+                color_id: if h.custom_icon >= 0 {
+                    -1
+                } else {
+                    pick_color_id(&h.title)
+                },
                 icon_id: if h.custom_icon >= 0 {
                     h.custom_icon
                 } else {
                     pick_icon_id(&h.title, h.category)
                 },
+                water: h.water,
                 completed,
                 skipped,
                 status: SharedString::from(format_day_habit_status(h, cd)),

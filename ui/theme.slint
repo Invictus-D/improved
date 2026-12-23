@@ -32,8 +32,8 @@ export global Theme {
     out property <color> text-muted: root.dark-mode ? #a1a1aa : #52525b;
     out property <color> on-primary: root.dark-mode ? #09090b : #f8fafc;
     // Interactive selections use an accent tint in both themes.
-    out property <color> selected-bg: root.accent.with-alpha(root.dark-mode ? 0.24 : 0.18);
-    out property <color> selected-pressed: root.accent.with-alpha(root.dark-mode ? 0.34 : 0.28);
+    out property <color> selected-bg: root.accent.with-alpha(root.dark-mode ? 0.30 : 0.24);
+    out property <color> selected-pressed: root.accent.with-alpha(root.dark-mode ? 0.42 : 0.36);
     out property <color> selected-border: transparent;
     out property <color> selected-fg: root.text-primary;
     out property <color> shadow-color: root.dark-mode ? #00000060 : #00000022;
@@ -74,11 +74,11 @@ export global Theme {
     }
 
     public pure function category-tint(cat: int) -> color {
-        return cat == 0 ? #22c55e22
-            : cat == 1 ? #38bdf822
-            : cat == 2 ? #f59e0b22
-            : cat == 3 ? #a78bfa22
-            : #94a3b822;
+        return cat == 0 ? #22c55e33
+            : cat == 1 ? #38bdf833
+            : cat == 2 ? #f59e0b33
+            : cat == 3 ? #a78bfa33
+            : #94a3b833;
     }
 
     // Single source of truth for task card / icon accent color (matches TimelineRow & Edit swatch)
@@ -115,20 +115,20 @@ export global Theme {
 
     public pure function icon-bg(icon-id: int) -> color {
         return icon-id == 8
-            ? (root.dark-mode ? #ffffff20 : #09090b14)
-            : root.icon-color(icon-id).with-alpha(0.14);
+            ? (root.dark-mode ? #ffffff28 : #09090b1a)
+            : root.icon-color(icon-id).with-alpha(0.20);
     }
 
     public pure function icon-card-tint(icon-id: int) -> color {
         return icon-id == 8
-            ? (root.dark-mode ? #ffffff12 : #09090b0c)
-            : root.icon-color(icon-id).with-alpha(0.085);
+            ? (root.dark-mode ? #ffffff18 : #09090b10)
+            : root.icon-color(icon-id).with-alpha(root.dark-mode ? 0.14 : 0.12);
     }
 
     public pure function icon-card-border(icon-id: int) -> color {
         return icon-id == 8
-            ? (root.dark-mode ? #ffffff36 : #09090b28)
-            : root.icon-color(icon-id).with-alpha(0.25);
+            ? (root.dark-mode ? #ffffff44 : #09090b36)
+            : root.icon-color(icon-id).with-alpha(root.dark-mode ? 0.42 : 0.36);
     }
 
     public pure function mood-color(mood: int) -> color {
@@ -150,13 +150,13 @@ export global Theme {
     public pure function mood-tint(mood: int) -> color {
         return mood == 0
             ? (root.dark-mode ? #1e1e26 : #f4f4f5)
-            : root.mood-color(mood).with-alpha(root.dark-mode ? 0.14 : 0.12);
+            : root.mood-color(mood).with-alpha(root.dark-mode ? 0.20 : 0.18);
     }
 
     public pure function mood-border(mood: int) -> color {
         return mood == 0
             ? root.border
-            : root.mood-color(mood).with-alpha(root.dark-mode ? 0.42 : 0.35);
+            : root.mood-color(mood).with-alpha(root.dark-mode ? 0.55 : 0.48);
     }
 
     // Spacing Tokens
@@ -288,7 +288,9 @@ export struct DayHabitDetail {
     id: int,
     title: string,
     category: int,
+    color-id: int,
     icon-id: int,
+    water: bool,
     completed: bool,
     skipped: bool,
     status: string,
