@@ -75,11 +75,7 @@ public class ReminderActionReceiver extends BroadcastReceiver {
         int snoozeReq = notifId;
         PendingIntent pi = PendingIntent.getBroadcast(ctx, snoozeReq, next, flags);
         long triggerAt = System.currentTimeMillis() + (15L * 60L * 1000L);
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pi);
-        } else {
-            am.set(AlarmManager.RTC_WAKEUP, triggerAt, pi);
-        }
+        ReminderScheduler.scheduleExact(am, triggerAt, pi);
     }
 
 }

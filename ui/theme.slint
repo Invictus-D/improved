@@ -13,36 +13,48 @@ export global Theme {
     in property <bool> amoled;
     in property <bool> compact;
     in property <int> accent-index;
-    // Core Palette (warm obsidian harmonized with the Sunset Streak icon)
-    out property <color> bg: root.dark-mode ? (root.amoled ? #000000 : #100d0e) : #faf8f6;
-    out property <color> surface: root.dark-mode ? #171314 : #ffffff;
-    out property <color> surface-modal: root.dark-mode ? #181416 : #ffffff;
-    out property <color> surface-muted: root.dark-mode ? #231d1f : #f0ecea;
-    out property <color> surface-done: root.dark-mode ? #151112 : #f4f1ef;
-    out property <color> border: root.dark-mode ? #292224 : #e7e2df;
-    out property <color> border-strong: root.dark-mode ? #43373b : #d6cfcb;
+    in property <int> app-icon;
+    // Core Palette
+    out property <color> bg: root.dark-mode ? (root.amoled ? #000000 : #0e0e11) : #f8f7f5;
+    out property <color> surface: root.dark-mode ? #151519 : #ffffff;
+    out property <color> card: root.dark-mode ? #16161c : root.surface;
+    out property <color> timeline-card: root.dark-mode ? #16161b : root.surface;
+    out property <color> dock: root.dark-mode ? #17171e : root.surface;
+    out property <color> surface-modal: root.dark-mode ? #16161a : #ffffff;
+    out property <color> surface-muted: root.dark-mode ? #202026 : #ececef;
+    out property <color> surface-done: root.dark-mode ? #141418 : #f1f1f4;
+    out property <color> border: root.dark-mode ? #24242a : #e4e4e7;
+    out property <color> border-strong: root.dark-mode ? #3f3f46 : #d4d4d8;
 
     out property <color> text-primary: root.dark-mode ? #fafafa : #09090b;
     out property <color> text-done: root.dark-mode ? #d8d8de : #3f3f46;
     out property <color> text-secondary: root.dark-mode ? #d4d4d8 : #27272a;
     out property <color> text-muted: root.dark-mode ? #a1a1aa : #52525b;
     out property <color> on-primary: root.dark-mode ? #09090b : #f8fafc;
-    // Dark: translucent glass pearl white | Light: crisp elevated ink charcoal
-    out property <color> selected-bg: root.dark-mode ? root.accent-green.with-alpha(0.24) : #18181b;
-    out property <color> selected-pressed: root.dark-mode ? #d9dfe862 : #27272a;
+    // Interactive selections use an accent tint in both themes.
+    out property <color> selected-bg: root.accent.with-alpha(root.dark-mode ? 0.30 : 0.24);
+    out property <color> selected-pressed: root.accent.with-alpha(root.dark-mode ? 0.42 : 0.36);
     out property <color> selected-border: transparent;
-    out property <color> selected-fg: root.dark-mode ? #fafafa : #fafafa;
+    out property <color> selected-fg: root.text-primary;
     out property <color> shadow-color: root.dark-mode ? #00000060 : #00000022;
 
-    // Sunset Streak Brand Palette
-    out property <color> sunset-amber: #fbbf24;
-    out property <color> sunset-orange: #f97316;
-    out property <color> sunset-coral: #fb7185;
-
-    // Semantic Status Colors (default accent 0 = Sunset Orange)
-    out property <color> accent-green: root.accent-index == 1 ? #38bdf8
+    // User preference for interactive controls and primary highlights.
+    out property <color> accent: root.accent-index == 1 ? #38bdf8
         : root.accent-index == 2 ? #a78bfa : root.accent-index == 3 ? #fb7185
         : root.accent-index == 4 ? #f59e0b : root.accent-index == 5 ? #22c55e : #f97316;
+    out property <color> on-accent: #0b1416;
+    out property <color> accent-text: root.dark-mode ? root.accent.brighter(18%)
+        : root.accent-index == 1 ? #075985 : root.accent-index == 2 ? #5b21b6
+        : root.accent-index == 3 ? #9f1239 : root.accent-index == 4 ? #854d0e
+        : root.accent-index == 5 ? #166534 : #9a3412;
+
+    // Status colors stay independent of the selected accent and launcher icon.
+    out property <color> warm: #f97316;
+    out property <color> warm-text: root.dark-mode ? #fb923c : #9a3412;
+    out property <color> success: #22c55e;
+    out property <color> success-text: root.dark-mode ? #4ade80 : #166534;
+    out property <color> water: #22b8e5;
+    out property <color> error-text: root.dark-mode ? #fca5a5 : #991b1b;
     out property <color> accent-amber: #f59e0b;
     out property <color> accent-red: #ef4444;
 
@@ -62,11 +74,11 @@ export global Theme {
     }
 
     public pure function category-tint(cat: int) -> color {
-        return cat == 0 ? #22c55e22
-            : cat == 1 ? #38bdf822
-            : cat == 2 ? #f59e0b22
-            : cat == 3 ? #a78bfa22
-            : #94a3b822;
+        return cat == 0 ? #22c55e33
+            : cat == 1 ? #38bdf833
+            : cat == 2 ? #f59e0b33
+            : cat == 3 ? #a78bfa33
+            : #94a3b833;
     }
 
     // Single source of truth for task card / icon accent color (matches TimelineRow & Edit swatch)
@@ -103,20 +115,20 @@ export global Theme {
 
     public pure function icon-bg(icon-id: int) -> color {
         return icon-id == 8
-            ? (root.dark-mode ? #ffffff20 : #09090b14)
-            : root.icon-color(icon-id).with-alpha(0.14);
+            ? (root.dark-mode ? #ffffff28 : #09090b1a)
+            : root.icon-color(icon-id).with-alpha(0.20);
     }
 
     public pure function icon-card-tint(icon-id: int) -> color {
         return icon-id == 8
-            ? (root.dark-mode ? #ffffff12 : #09090b0c)
-            : root.icon-color(icon-id).with-alpha(0.085);
+            ? (root.dark-mode ? #ffffff18 : #09090b10)
+            : root.icon-color(icon-id).with-alpha(root.dark-mode ? 0.14 : 0.12);
     }
 
     public pure function icon-card-border(icon-id: int) -> color {
         return icon-id == 8
-            ? (root.dark-mode ? #ffffff36 : #09090b28)
-            : root.icon-color(icon-id).with-alpha(0.25);
+            ? (root.dark-mode ? #ffffff44 : #09090b36)
+            : root.icon-color(icon-id).with-alpha(root.dark-mode ? 0.42 : 0.36);
     }
 
     public pure function mood-color(mood: int) -> color {
@@ -138,13 +150,13 @@ export global Theme {
     public pure function mood-tint(mood: int) -> color {
         return mood == 0
             ? (root.dark-mode ? #1e1e26 : #f4f4f5)
-            : root.mood-color(mood).with-alpha(root.dark-mode ? 0.14 : 0.12);
+            : root.mood-color(mood).with-alpha(root.dark-mode ? 0.20 : 0.18);
     }
 
     public pure function mood-border(mood: int) -> color {
         return mood == 0
             ? root.border
-            : root.mood-color(mood).with-alpha(root.dark-mode ? 0.42 : 0.35);
+            : root.mood-color(mood).with-alpha(root.dark-mode ? 0.55 : 0.48);
     }
 
     // Spacing Tokens
@@ -268,7 +280,7 @@ export struct CategoryStatItem {
 
 export struct HabitInfoDay {
     day-num: string,
-    status: int, // 0=not due/off, 1=missed, 2=skipped/freeze, 3=done
+    status: int, // 0=not due/off, 1=missed, 2=skipped/rest, 3=done, 4=pending today
     is-today: bool,
 }
 
@@ -276,10 +288,15 @@ export struct DayHabitDetail {
     id: int,
     title: string,
     category: int,
+    color-id: int,
     icon-id: int,
+    water: bool,
     completed: bool,
+    skipped: bool,
     status: string,
 }
+
+export struct JournalDay { date: string, letter: string, number: string, mood: int }
 
 export struct NoteHistoryItem {
     pinned: bool,

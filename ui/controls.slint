@@ -13,7 +13,7 @@ export component Field inherits Rectangle {
     border-radius: 12px;
     background: Theme.surface-muted;
     border-width: 1px;
-    border-color: input.has-focus ? Theme.accent-green : Theme.border;
+    border-color: input.has-focus ? Theme.accent : Theme.border;
     if root.value == "" : Text {
         x: 12px; width: parent.width - 24px; text: root.hint;
         vertical-alignment: center; font-size: Theme.large ? 14px : 12px;
@@ -78,7 +78,7 @@ export component TodayProgress inherits Rectangle {
     callback collapse();
     height: Theme.compact ? 42px : 56px;
     border-radius: 15px;
-    background: Theme.accent-green.with-alpha(0.10);
+    background: Theme.accent.with-alpha(0.10);
     property <int> percent: total > 0 ? Math.round(100 * done / total) : 0;
     accessible-role: button;
     accessible-label: root.done + " of " + root.total + " done. Toggle completed habits";
@@ -96,7 +96,7 @@ export component TodayProgress inherits Rectangle {
             height: 5px; border-radius: 3px; background: Theme.border-strong;
             Rectangle {
                 x: 0; width: parent.width * root.percent / 100;
-                border-radius: 3px; background: Theme.accent-green;
+                border-radius: 3px; background: Theme.accent;
                 animate width { duration: Theme.reduced ? 0ms : 220ms; easing: ease-out; }
             }
         }

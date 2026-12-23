@@ -74,6 +74,7 @@ pub(super) fn sync_options(w: &MainWindow, st: &AppState) {
     theme.set_compact(o.compact);
     theme.set_amoled(o.amoled);
     theme.set_accent_index(o.accent);
+    theme.set_app_icon(o.app_icon);
     w.set_follow_system(o.system);
     w.set_manual_order(o.manual);
     w.set_hide_done(o.collapse);
@@ -128,6 +129,23 @@ pub(super) fn connect(window: &MainWindow, state: &Rc<RefCell<AppState>>) {
                     .and_then(|s| s.parse::<i32>().ok())
                 {
                     o.accent = idx.clamp(0, 5);
+                } else {
+                    return;
+                }
+            }
+            "icon0" | "icon1" | "icon2" | "icon3" => {
+                if let Some(idx) = key.strip_prefix("icon").and_then(|s| s.parse::<i32>().ok()) {
+                    let idx = idx.clamp(0, 3);
+                    o.app_icon = idx;
+                    // Auto-select matching accent color for the chosen icon
+                    o.accent = match idx {
+                        0 => 0, // Sunset -> Orange (#f97316)
+                        1 => 5, // Emerald -> Green (#22c55e)
+                        2 => 2, // Indigo -> Violet (#a78bfa)
+                        3 => 1, // Daylight -> Sky/Teal (#38bdf8)
+                        _ => 0,
+                    };
+                    call_set_app_icon(st.android_app.as_ref(), idx);
                 } else {
                     return;
                 }
