@@ -84,6 +84,7 @@ public class MainActivity extends NativeActivity {
     }
     @Override protected void onResume() {
         super.onResume();
+        syncExactAlarmState();
         if (!locked(this) || authenticating) return;
         android.app.KeyguardManager km = getSystemService(android.app.KeyguardManager.class);
         if (km != null && !km.isDeviceSecure()) {
@@ -204,17 +205,82 @@ public class MainActivity extends NativeActivity {
         new Thread(this::maybeRunWeeklyAutoBackup, "auto-backup").start();
     }
 
-    // Called from Rust via JNI 1s after user clicks "Get Started" on onboarding
-    public void requestNotificationPermissionDelayed() {
-        if (Build.VERSION.SDK_INT >= 33 && ReminderScheduler.isRemindersEnabled(this)) {
-            new Handler(Looper.getMainLooper()).postDelayed(() -> {
-                if (!isFinishing() && !isDestroyed()
-                        && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
-                        != PackageManager.PERMISSION_GRANTED) {
-                    requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 42);
-                }
-            }, 1000);
+    private static final int REQ_POST_NOTIFICATIONS = 42;
+    private static final String PREF_ASKED_EXACT_ALARM = "asked_exact_alarm";
+    private static final String PREF_HAD_EXACT_ALARM = "had_exact_alarm";
+
+    private void syncExactAlarmState() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return;
+        android.app.AlarmManager am = (android.app.AlarmManager) getSystemService(Context.ALARM_SERVICE);
+        if (am == null) return;
+        SharedPreferences prefs = getSharedPreferences("habit_reminders_v4", Context.MODE_PRIVATE);
+        boolean canExact = am.canScheduleExactAlarms();
+        boolean hadExact = prefs.getBoolean(PREF_HAD_EXACT_ALARM, false);
+        if (canExact != hadExact) {
+            prefs.edit().putBoolean(PREF_HAD_EXACT_ALARM, canExact).apply();
+            if (canExact) {
+                ReminderScheduler.scheduleAll(this);
+            }
         }
+    }
+
+    private boolean needsNotificationPermission() {
+        return Build.VERSION.SDK_INT >= 33
+                && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
+                != PackageManager.PERMISSION_GRANTED;
+    }
+
+    private boolean needsExactAlarmPrompt() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return false;
+        SharedPreferences prefs = getSharedPreferences("habit_reminders_v4", Context.MODE_PRIVATE);
+        if (prefs.getBoolean(PREF_ASKED_EXACT_ALARM, false)) return false;
+        android.app.AlarmManager am = (android.app.AlarmManager) getSystemService(Context.ALARM_SERVICE);
+        return am != null && !am.canScheduleExactAlarms();
+    }
+
+    private void maybeRequestExactAlarm() {
+        if (isFinishing() || isDestroyed() || !needsExactAlarmPrompt()) return;
+        SharedPreferences prefs = getSharedPreferences("habit_reminders_v4", Context.MODE_PRIVATE);
+        prefs.edit().putBoolean(PREF_ASKED_EXACT_ALARM, true).apply();
+        new AlertDialog.Builder(this)
+                .setTitle("Allow exact alarms")
+                .setMessage("To deliver habit and water reminders at the exact scheduled time, please allow Alarms & reminders in Settings.")
+                .setPositiveButton("Open Settings", (d, w) -> {
+                    try {
+                        Intent intent = new Intent(android.provider.Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM);
+                        intent.setData(Uri.parse("package:" + getPackageName()));
+                        startActivity(intent);
+                    } catch (Exception ignored) { }
+                })
+                .setNegativeButton("Not now", null)
+                .show();
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == REQ_POST_NOTIFICATIONS
+                && grantResults.length > 0
+                && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+            maybeRequestExactAlarm();
+        }
+    }
+
+    private final Handler permissionHandler = new Handler(Looper.getMainLooper());
+    private final Runnable permissionPromptRunnable = () -> {
+        if (isFinishing() || isDestroyed()) return;
+        if (needsNotificationPermission()) {
+            requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, REQ_POST_NOTIFICATIONS);
+            return;
+        }
+        maybeRequestExactAlarm();
+    };
+
+    // Called from Rust via JNI 1s after user clicks "Get Started" on onboarding or when scheduling a reminder
+    public void requestNotificationPermissionDelayed() {
+        if (!ReminderScheduler.isRemindersEnabled(this)) return;
+        permissionHandler.removeCallbacks(permissionPromptRunnable);
+        permissionHandler.postDelayed(permissionPromptRunnable, 1000);
     }
 
     private synchronized void maybeRunWeeklyAutoBackup() {
@@ -478,10 +544,13 @@ public class MainActivity extends NativeActivity {
             waterTimes.add(hour24 * 60 + minute);
             waterId = -habitId;
             waterTitle = title;
-            return;
+        } else {
+            currentAlarms.add(habitId);
+            ReminderScheduler.scheduleHabitReminder(this, habitId, title, hour24, minute);
         }
-        currentAlarms.add(habitId);
-        ReminderScheduler.scheduleHabitReminder(this, habitId, title, hour24, minute);
+        if (hasWindowFocus() && (needsNotificationPermission() || needsExactAlarmPrompt())) {
+            requestNotificationPermissionDelayed();
+        }
     }
 
     // Called from Rust via JNI when a habit is deleted or its time is set to Any time

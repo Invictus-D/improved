@@ -185,14 +185,15 @@ public class ReminderScheduler {
 
     private static void cancelByReqCode(Context ctx, AlarmManager am, int reqCode) {
         Intent intent = new Intent(ctx, ReminderReceiver.class);
-        int flags = PendingIntent.FLAG_UPDATE_CURRENT;
+        int flags = PendingIntent.FLAG_NO_CREATE;
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
             flags |= PendingIntent.FLAG_IMMUTABLE;
         }
         PendingIntent pi = PendingIntent.getBroadcast(ctx, reqCode, intent, flags);
-        am.cancel(pi);
+        if (pi != null) am.cancel(pi);
         intent.setAction("com.app.improved.SNOOZED");
-        am.cancel(PendingIntent.getBroadcast(ctx, reqCode, intent, flags));
+        PendingIntent snoozePi = PendingIntent.getBroadcast(ctx, reqCode, intent, flags);
+        if (snoozePi != null) am.cancel(snoozePi);
         NotificationManager nm = ctx.getSystemService(NotificationManager.class);
         if (nm != null) nm.cancel(reqCode);
     }
@@ -482,8 +483,20 @@ public class ReminderScheduler {
         }
         PendingIntent pi = PendingIntent.getBroadcast(ctx, reqCode, intent, flags);
         long triggerAt = cal.getTimeInMillis();
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pi);
+        scheduleExact(am, triggerAt, pi);
+    }
+
+    static void scheduleExact(AlarmManager am, long triggerAt, PendingIntent pi) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            if (am.canScheduleExactAlarms()) {
+                am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pi);
+            } else {
+                am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pi);
+            }
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pi);
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.KITKAT) {
+            am.setExact(AlarmManager.RTC_WAKEUP, triggerAt, pi);
         } else {
             am.set(AlarmManager.RTC_WAKEUP, triggerAt, pi);
         }

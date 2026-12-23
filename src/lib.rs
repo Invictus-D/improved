@@ -1274,7 +1274,9 @@ fn android_main(app: slint::android::AndroidApp) {
             if !st.save_path.as_ref().is_some_and(|p| p.exists()) {
                 save_and_stamp(&mut st);
             }
-            reconcile(&st, &st.habits);
+            if st.onboarding_done {
+                reconcile(&st, &st.habits);
+            }
         }
     }
     drop(startup_lock);
@@ -1381,6 +1383,7 @@ fn android_main(app: slint::android::AndroidApp) {
                 st.onboarding_done = true;
                 let app_ref = st.android_app.clone();
                 let saved = save_and_stamp(&mut st);
+                reconcile(&st, &st.habits);
                 call_void_method(app_ref.as_ref(), "requestNotificationPermissionDelayed");
                 saved
             };

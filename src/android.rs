@@ -379,7 +379,7 @@ pub(super) fn move_reminder(
             let activity = std::mem::ManuallyDrop::new(unsafe {
                 jni::objects::JObject::from_raw(env, act_ptr)
             });
-            let result = env.call_method(
+            let result = match env.call_method(
                 &*activity,
                 jni::jni_str!("moveHabitReminder"),
                 jni::jni_sig!("(II)Ljava/lang/String;"),
@@ -387,8 +387,27 @@ pub(super) fn move_reminder(
                     jni::objects::JValue::Int(id),
                     jni::objects::JValue::Int(minutes),
                 ],
-            )?;
-            let message = env.cast_local::<jni::objects::JString>(result.l()?)?;
+            ) {
+                Ok(r) => r,
+                Err(e) => {
+                    clear_jni_exception(env);
+                    return Err(e);
+                }
+            };
+            let obj = match result.l() {
+                Ok(o) => o,
+                Err(e) => {
+                    clear_jni_exception(env);
+                    return Err(e);
+                }
+            };
+            let message = match env.cast_local::<jni::objects::JString>(obj) {
+                Ok(s) => s,
+                Err(e) => {
+                    clear_jni_exception(env);
+                    return Err(e);
+                }
+            };
             Ok(message.to_string())
         })
     })
