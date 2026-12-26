@@ -157,12 +157,24 @@ export component TimelineRow inherits Rectangle {
 
         animate background { duration: Theme.reduced ? 0ms : 150ms; easing: cubic-bezier(0.22, 1, 0.36, 1); }
 
+        // Left Habit-Colored Accent Bar
+        Rectangle {
+            x: 6px;
+            y: 12px;
+            width: 3.5px;
+            height: Math.max(16px, parent.height - 24px);
+            border-radius: 2px;
+            background: root.habit.skipped ? Theme.text-muted : root.accent;
+            opacity: root.habit.completed ? 0.95 : 0.65;
+            animate opacity { duration: Theme.reduced ? 0ms : 180ms; }
+        }
+
         // Left Circular Check-In / Multi-Step Progress Ring
         property <length> base-ring: root.habit.target-count > 1 && !root.hydration ? 32px : 27px;
         property <length> ring-size: chk-touch.pressed ? (base-ring - 3px) : base-ring;
 
         Rectangle {
-            x: 13px + (base-ring - ring-size) / 2;
+            x: 16px + (base-ring - ring-size) / 2;
             y: (parent.height - ring-size) / 2;
             width: ring-size;
             height: ring-size;
@@ -243,11 +255,11 @@ export component TimelineRow inherits Rectangle {
             }
         }
 
-        // Title & clean muted subtitle (time · category/streak)
+        // Title & clean muted subtitle (time · category/progress)
         VerticalLayout {
-            x: 52px;
+            x: 55px;
             y: 0;
-            width: parent.width - 68px;
+            width: Math.max(0px, parent.width - 55px - (root.habit.streak > 0 && root.habit.status == 0 ? 68px : 14px));
             height: parent.height;
             alignment: center;
             spacing: 3px;
@@ -282,13 +294,48 @@ export component TimelineRow inherits Rectangle {
                 overflow: elide;
             }
         }
+
+        // Right-side Streak Pill Badge
+        if root.habit.streak > 0 && root.habit.status == 0 : Rectangle {
+            width: Math.max(40px, streak-row.preferred-width + 16px);
+            height: 24px;
+            x: parent.width - self.width - 12px;
+            y: (parent.height - self.height) / 2;
+            border-radius: 12px;
+            background: root.habit.completed
+                ? root.accent.with-alpha(root.dark-mode ? 0.22 : 0.14)
+                : (root.dark-mode ? #f59e0b1e : #f59e0b1a);
+            border-width: 1px;
+            border-color: root.habit.completed ? root.accent.with-alpha(0.45) : #f59e0b44;
+
+            streak-row := HorizontalLayout {
+                alignment: center;
+                spacing: 4px;
+                Rectangle {
+                    width: 6px;
+                    height: 6px;
+                    border-radius: 3px;
+                    y: (parent.height - self.height) / 2;
+                    background: root.habit.completed ? root.accent : Theme.warm;
+                }
+                Text {
+                    text: root.habit.streak + "d";
+                    color: root.habit.completed
+                        ? (root.dark-mode ? root.accent.brighter(22%) : root.accent.darker(40%))
+                        : Theme.warm-text;
+                    font-size: 11px;
+                    font-weight: 800;
+                    vertical-alignment: center;
+                }
+            }
+        }
     }
 
-    // Subtle slim progress line inside Water card
-    if root.hydration : Rectangle {
-        x: 52px;
+    // Subtle slim progress line inside multi-step habit cards (including Water)
+    if root.habit.target-count > 1 : Rectangle {
+        x: 55px;
         y: root.row-top + root.card-height - 6px;
-        width: Math.max(0px, parent.width - 80px);
+        width: Math.max(0px, parent.width - (root.habit.streak > 0 && root.habit.status == 0 ? 128px : 74px));
         height: 2.5px;
         border-radius: 1.5px;
         background: Theme.border;
@@ -296,7 +343,7 @@ export component TimelineRow inherits Rectangle {
             x: 0; height: parent.height;
             width: parent.width * Math.min(1, root.habit.tap-count / Math.max(1, root.habit.target-count));
             border-radius: 1.5px;
-            background: Theme.water;
+            background: root.hydration ? Theme.water : root.accent;
             animate width { duration: Theme.reduced ? 0ms : 360ms; easing: ease-out; }
         }
     }

@@ -7,12 +7,13 @@
 - **Dynamic App Icon Picker** (`Settings → Appearance → App icon`) with 4 icons (**Sunset**, **Emerald**, **Indigo**, **Daylight**), auto-synced accent colors, Android `<activity-alias>` switcher, and backward-compatible `#ICON` TSV record.
 - **Today Hero Ring & Glance Strip:** Enlarged `84px` Hero Progress Ring and quick 2-pill glance strip (`streak` + `mood`) on the Today screen.
 - **Weekly Review Progress Pill:** Live `x / 3` completion pill across the three reflection prompts.
-- **Exact Alarm Timing Setting & Themed Permission Modal:** Added `Exact alarm timing` entry in Notification settings and a themed in-app bottom sheet for Android exact-alarm permission instead of a plain system dialog.
+- **Exact Alarm Timing, Test Reminder & Themed Permission Modals:** Added `Exact alarm timing` and `Test reminder` entries in Notification settings, plus themed in-app bottom sheets for exact-alarm permission, app lock, vibration duration, backup restore, and restore default habits.
+- **Check-in Undo Pill & Reorder Shortcuts:** Added a 3.5-second floating Undo pill on Today check-ins and `Move up` / `Move down` chips in the habit info sheet.
 - **App Logo & README:** Added the Sunset Streak app logo, redesigned `README.md`, and credited Slint UI.
 
 ### Changed
 
-- **Today / Homepage (Option 1):** Full-width habit cards with left-side circular check-in rings, Sunset-bordered active date pill, per-habit completion colors on `TimelineRow`, and cleaner default view without search/filter clutter or the timeline red now-line.
+- **Today / Homepage (Option 1 Bento Accent Habit Cards):** Full-width habit cards with left-side habit-colored accent strip, circular check-in rings, right-side streak pill badge (`Nd`), multi-step progress bar for all multi-target habits, Sunset-bordered active date pill, and cleaner default view without search/filter clutter or the timeline red now-line.
 - **Slim Split-Pill Bottom Navbar:** Redesigned into a compact `50px` floating capsule pill (icon-only active highlight, crisp labels) paired with a detached circular `+` FAB.
 - **Stats Bento Analytics Studio (`Overview`, `Month`, `Trends`):**
   - **Overview:** Enlarged hero ring (`116px`/`128px`) and taller Completion area/line chart (`144px`) to fill card space cleanly.
@@ -20,7 +21,7 @@
   - **Trends:** Shows all 52 weeks in the activity heatmap, Mood Flow line with colored nodes and `Avg` pill, and compact habit insights.
 - **Journal & Weekly Review:** Full-screen Journal view with glowing Mood Halo orb + 4-pill mood selector; Weekly Review redesigned into 3 color-coded prompt cards (**WINS**, **FRICTION**, **NEXT WEEK**).
 - **Default Accent & Independent App Icon:** Set default accent to **Sunset Orange (`#f97316`)**, boosted palette vibrancy, and decoupled launcher icon selection from the app accent color.
-- **Milestone Toast & Backup Restore Sheet:** Redesigned streak/completion celebration toast with Sunset/Amber gradient at the top of the screen, and replaced the system backup restore `AlertDialog` with a themed in-app bottom sheet.
+- **Milestone Toast & In-App Sheets:** Redesigned streak/completion celebration toast with Sunset/Amber gradient at the top of the screen, and replaced system Android `AlertDialog` popups (backup restore, app lock, vibration duration) with themed in-app bottom sheets.
 - **Exact-Alarm Reminders Default On:** Enabled exact-alarm reminder scheduling by default for habit-time notifications.
 
 ### Fixed

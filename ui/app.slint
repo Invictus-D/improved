@@ -372,6 +372,16 @@ export component MainWindow inherits Window {
     in-out property <int> restore-habit-count: 0;
     callback confirm-restore-backup();
     callback cancel-restore-backup();
+    in-out property <bool> show-lock-modal: false;
+    in-out property <bool> lock-modal-enable: true;
+    callback set-app-lock(bool);
+    in-out property <bool> show-vibration-modal: false;
+    in-out property <int> vibration-ms: 18;
+    callback set-vibration-duration(int);
+    in-out property <bool> show-restore-defaults-modal: false;
+    in-out property <bool> show-checkin-undo: false;
+    in-out property <string> checkin-undo-label: "";
+    callback undo-checkin();
     in-out property <int> settings-page;
     property <length> dock-gap: Math.max(root.safe-area-insets.bottom + 8px, root.height < 500px ? 8px : 21px);
     property <bool> dock-hidden: root.nav-hidden || root.ime-open;
@@ -501,6 +511,18 @@ export component MainWindow inherits Window {
                 if (root.show-restore-modal) {
                     root.show-restore-modal = false;
                     root.cancel-restore-backup();
+                    return accept;
+                }
+                if (root.show-lock-modal) {
+                    root.show-lock-modal = false;
+                    return accept;
+                }
+                if (root.show-vibration-modal) {
+                    root.show-vibration-modal = false;
+                    return accept;
+                }
+                if (root.show-restore-defaults-modal) {
+                    root.show-restore-defaults-modal = false;
                     return accept;
                 }
                 if (root.show-exact-alarm-modal) {
@@ -1084,6 +1106,7 @@ export component MainWindow inherits Window {
                         SettingsToggleRow { title: "Daily summary"; checked: root.daily-summary-enabled; dark-mode: root.dark-mode; toggled => { root.toggle-daily-summary(); } }
                         if root.daily-summary-enabled : TimeStep { title: "Send at"; value: root.daily-summary-label; adjust(d) => { root.adjust-summary-hour(d); } }
                         SettingLink { title: "Exact alarm timing"; detail: "Allow Alarms & reminders for on-time alerts"; clicked => { root.change-option("exact-alarm"); } }
+                        SettingLink { title: "Test reminder"; detail: "Send a sample notification now"; clicked => { root.change-option("test-reminder"); } }
                     }
                     if root.settings-page == 3 : Group {
                         SettingsToggleRow { title: "Haptic feedback"; checked: root.haptics-enabled; dark-mode: root.dark-mode; toggled => { root.toggle-haptics(); } }
@@ -1102,11 +1125,11 @@ export component MainWindow inherits Window {
                     if root.settings-page == 4 : Group {
                         heading: "Manage data";
                         SettingLink {
-                            title: root.confirm-restore-defaults ? "Tap again to confirm (" + root.confirm-countdown + "s)" : "Restore default habits";
+                            title: "Restore default habits";
                             detail: "Add missing starter habits"; danger: false;
                             clicked => {
-                                if root.confirm-restore-defaults { root.clear-confirmation(); root.restore-default-habits(); }
-                                else { root.clear-confirmation(); root.confirm-restore-defaults = true; root.start-confirm-countdown(); }
+                                root.clear-confirmation();
+                                root.show-restore-defaults-modal = true;
                             }
                         }
                         SettingLink {
@@ -1591,6 +1614,80 @@ export component MainWindow inherits Window {
                     accessible-label: "Undo delete " + root.undo-label;
                     accessible-action-default => { root.undo-delete(); }
                     clicked => { root.undo-delete(); }
+                }
+            }
+        }
+    }
+    if !root.show-undo && root.show-checkin-undo && !root.show-stats && !root.show-settings : Rectangle {
+        x: 18px;
+        y: parent.height - root.dock-gap - 114px;
+        width: parent.width - 36px;
+        height: 46px;
+        border-radius: 16px;
+        background: root.dark-mode ? #18181c : #ffffff;
+        border-width: 1px;
+        border-color: Theme.border;
+        drop-shadow-blur: 14px;
+        drop-shadow-offset-y: 4px;
+        drop-shadow-color: Theme.shadow-color;
+
+        animate y { duration: Theme.reduced ? 0ms : 220ms; easing: cubic-bezier(0.22, 1, 0.36, 1); }
+
+        HorizontalLayout {
+            padding-left: 14px;
+            padding-right: 10px;
+            alignment: space-between;
+            spacing: 10px;
+
+            HorizontalLayout {
+                horizontal-stretch: 1;
+                spacing: 9px;
+                alignment: start;
+
+                Rectangle {
+                    width: 8px;
+                    height: 8px;
+                    border-radius: 4px;
+                    y: 19px;
+                    background: Theme.accent;
+                }
+
+                Text {
+                    text: root.checkin-undo-label;
+                    color: Theme.text-primary;
+                    font-size: Theme.large ? 13px + 2px : 12.5px;
+                    font-weight: 600;
+                    overflow: elide;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                }
+            }
+
+            Rectangle {
+                width: checkin-undo-lbl.preferred-width + 24px;
+                height: 30px;
+                y: 8px;
+                border-radius: 11px;
+                background: checkin-undo-touch.pressed ? Theme.selected-pressed : Theme.selected-bg;
+                border-width: 1px;
+                border-color: Theme.selected-border;
+
+                animate background { duration: Theme.reduced ? 0ms : 130ms; }
+
+                checkin-undo-lbl := Text {
+                    text: "Undo";
+                    color: Theme.selected-fg;
+                    font-size: Theme.large ? 12px + 2px : 12px;
+                    font-weight: 700;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+
+                checkin-undo-touch := TouchArea {
+                    accessible-role: button;
+                    accessible-label: "Undo check-in";
+                    accessible-action-default => { root.undo-checkin(); }
+                    clicked => { root.undo-checkin(); }
                 }
             }
         }
@@ -2706,6 +2803,8 @@ export component MainWindow inherits Window {
                     spacing: 8px;
                     ChoiceChip { label: "Plan targets"; clicked => { root.open-habit-tool(2, root.info-habit-id, ""); } }
                     ChoiceChip { label: "Move reminder"; clicked => { root.open-habit-tool(3, root.info-habit-id, ""); } }
+                    ChoiceChip { label: "Move up"; clicked => { root.drop-habit(root.info-habit-id, -1); } }
+                    ChoiceChip { label: "Move down"; clicked => { root.drop-habit(root.info-habit-id, 1); } }
                 }
             }
             }
@@ -4612,6 +4711,254 @@ export component MainWindow inherits Window {
                                 root.show-restore-modal = false;
                                 back-scope.focus();
                                 root.confirm-restore-backup();
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if root.show-lock-modal : Rectangle {
+        x: 0; y: 0; width: parent.width; height: parent.height;
+        background: #00000099;
+        TouchArea { clicked => { root.show-lock-modal = false; back-scope.focus(); } }
+        Rectangle {
+            width: Math.min(parent.width, 520px);
+            x: (parent.width - self.width) / 2;
+            height: lock-sheet-col.preferred-height;
+            y: parent.height - self.height;
+            border-top-left-radius: 28px; border-top-right-radius: 28px;
+            background: Theme.surface-modal; border-width: 1px; border-color: Theme.border; clip: true;
+            TouchArea { clicked => { back-scope.focus(); } }
+            lock-sheet-col := VerticalLayout {
+                padding-left: 18px; padding-right: 18px; padding-top: 18px;
+                padding-bottom: Math.max(18px, root.safe-area-insets.bottom + 10px);
+                spacing: 14px;
+                HorizontalLayout {
+                    spacing: 12px;
+                    Rectangle {
+                        width: 44px; height: 44px; border-radius: 14px;
+                        background: Theme.accent.with-alpha(root.dark-mode ? 0.22 : 0.16);
+                        border-width: 1px; border-color: Theme.accent.with-alpha(0.45);
+                        Path {
+                            x: 11px; y: 11px; width: 22px; height: 22px;
+                            viewbox-x: 0; viewbox-y: 0; viewbox-width: 24; viewbox-height: 24;
+                            commands: "M 7 11 V 7 A 5 5 0 0 1 17 7 V 11 M 5 11 H 19 Q 20 11 20 12 V 20 Q 20 21 19 21 H 5 Q 4 21 4 20 V 12 Q 4 11 5 11 Z";
+                            stroke: Theme.accent-text; stroke-width: 2.1px; stroke-line-cap: round; stroke-line-join: round; fill: transparent;
+                        }
+                    }
+                    VerticalLayout {
+                        horizontal-stretch: 1; min-width: 0px; alignment: center; spacing: 2px;
+                        Text {
+                            text: root.lock-modal-enable ? "Enable app lock?" : "Disable app lock?";
+                            color: Theme.text-primary; font-size: 18px; font-weight: 700; overflow: elide;
+                        }
+                        Text {
+                            text: "Device screen lock protection";
+                            color: Theme.text-muted; font-size: 11px; font-weight: 600; overflow: elide;
+                        }
+                    }
+                    Rectangle {
+                        width: 34px; height: 34px; y: 5px; border-radius: 17px;
+                        background: lock-x-touch.pressed ? Theme.border : Theme.surface-muted;
+                        border-width: 1px; border-color: Theme.border;
+                        Path {
+                            width: 14px; height: 14px; x: 10px; y: 10px;
+                            viewbox-x: 0; viewbox-y: 0; viewbox-width: 24; viewbox-height: 24;
+                            commands: "M 6 6 L 18 18 M 18 6 L 6 18";
+                            stroke: Theme.text-primary; stroke-width: 2.3px; stroke-line-cap: round; fill: transparent;
+                        }
+                        lock-x-touch := TouchArea {
+                            accessible-role: button; accessible-label: "Close app lock prompt";
+                            clicked => { root.show-lock-modal = false; back-scope.focus(); }
+                        }
+                    }
+                }
+                Rectangle {
+                    height: lock-info-col.preferred-height; border-radius: 16px;
+                    background: Theme.surface-muted; border-width: 1px; border-color: Theme.border;
+                    lock-info-col := VerticalLayout {
+                        padding: 12px; spacing: 6px;
+                        Text {
+                            text: "• Uses your device PIN, pattern, or biometrics to unlock Improved.";
+                            color: Theme.text-secondary; font-size: Theme.large ? 13.5px : 12px; wrap: word-wrap;
+                        }
+                        Text {
+                            text: "• Hides widget and reminder details when locked. Exported backups remain readable.";
+                            color: Theme.text-secondary; font-size: Theme.large ? 13.5px : 12px; wrap: word-wrap;
+                        }
+                    }
+                }
+                HorizontalLayout {
+                    spacing: 10px;
+                    Rectangle {
+                        horizontal-stretch: 1; height: 46px; border-radius: 23px;
+                        background: lock-cancel-touch.pressed ? Theme.border : Theme.surface-muted;
+                        border-width: 1px; border-color: Theme.border;
+                        Text { text: "Cancel"; color: Theme.text-secondary; font-size: Theme.large ? 15px : 13.5px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
+                        lock-cancel-touch := TouchArea {
+                            accessible-role: button; accessible-label: "Cancel";
+                            clicked => { root.show-lock-modal = false; back-scope.focus(); }
+                        }
+                    }
+                    Rectangle {
+                        horizontal-stretch: 1.5; height: 46px; border-radius: 23px;
+                        background: lock-ok-touch.pressed ? Theme.accent.darker(10%) : Theme.accent;
+                        Text { text: root.lock-modal-enable ? "Enable" : "Disable"; color: Theme.on-accent; font-size: Theme.large ? 15px : 13.5px; font-weight: 800; horizontal-alignment: center; vertical-alignment: center; }
+                        lock-ok-touch := TouchArea {
+                            accessible-role: button; accessible-label: root.lock-modal-enable ? "Enable app lock" : "Disable app lock";
+                            clicked => {
+                                root.show-lock-modal = false;
+                                back-scope.focus();
+                                root.set-app-lock(root.lock-modal-enable);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if root.show-vibration-modal : Rectangle {
+        x: 0; y: 0; width: parent.width; height: parent.height;
+        background: #00000099;
+        TouchArea { clicked => { root.show-vibration-modal = false; back-scope.focus(); } }
+        Rectangle {
+            width: Math.min(parent.width, 520px);
+            x: (parent.width - self.width) / 2;
+            height: vib-sheet-col.preferred-height;
+            y: parent.height - self.height;
+            border-top-left-radius: 28px; border-top-right-radius: 28px;
+            background: Theme.surface-modal; border-width: 1px; border-color: Theme.border; clip: true;
+            TouchArea { clicked => { back-scope.focus(); } }
+            vib-sheet-col := VerticalLayout {
+                padding-left: 18px; padding-right: 18px; padding-top: 18px;
+                padding-bottom: Math.max(18px, root.safe-area-insets.bottom + 10px);
+                spacing: 14px;
+                HorizontalLayout {
+                    spacing: 12px;
+                    VerticalLayout {
+                        horizontal-stretch: 1; min-width: 0px; alignment: center; spacing: 2px;
+                        Text { text: "Vibration duration"; color: Theme.text-primary; font-size: 18px; font-weight: 700; overflow: elide; }
+                        Text { text: "Haptic feedback strength on check-ins"; color: Theme.text-muted; font-size: 11px; font-weight: 600; overflow: elide; }
+                    }
+                    Rectangle {
+                        width: 34px; height: 34px; border-radius: 17px;
+                        background: vib-x-touch.pressed ? Theme.border : Theme.surface-muted;
+                        border-width: 1px; border-color: Theme.border;
+                        Path {
+                            width: 14px; height: 14px; x: 10px; y: 10px;
+                            viewbox-x: 0; viewbox-y: 0; viewbox-width: 24; viewbox-height: 24;
+                            commands: "M 6 6 L 18 18 M 18 6 L 6 18";
+                            stroke: Theme.text-primary; stroke-width: 2.3px; stroke-line-cap: round; fill: transparent;
+                        }
+                        vib-x-touch := TouchArea {
+                            accessible-role: button; accessible-label: "Close vibration duration";
+                            clicked => { root.show-vibration-modal = false; back-scope.focus(); }
+                        }
+                    }
+                }
+                HorizontalLayout {
+                    spacing: 10px;
+                    for opt in [
+                        { label: "Short", sub: "8 ms", ms: 8 },
+                        { label: "Normal", sub: "18 ms", ms: 18 },
+                        { label: "Long", sub: "36 ms", ms: 36 },
+                    ] : Rectangle {
+                        horizontal-stretch: 1;
+                        height: 62px;
+                        border-radius: 16px;
+                        background: root.vibration-ms == opt.ms ? Theme.accent.with-alpha(root.dark-mode ? 0.22 : 0.16) : Theme.surface-muted;
+                        border-width: root.vibration-ms == opt.ms ? 2px : 1px;
+                        border-color: root.vibration-ms == opt.ms ? Theme.accent : Theme.border;
+                        VerticalLayout {
+                            alignment: center; spacing: 2px;
+                            Text {
+                                text: opt.label;
+                                color: root.vibration-ms == opt.ms ? Theme.accent-text : Theme.text-primary;
+                                font-size: 14px; font-weight: 700; horizontal-alignment: center;
+                            }
+                            Text {
+                                text: opt.sub;
+                                color: Theme.text-muted;
+                                font-size: 10.5px; font-weight: 600; horizontal-alignment: center;
+                            }
+                        }
+                        TouchArea {
+                            accessible-role: button; accessible-label: opt.label + " vibration";
+                            accessible-checked: root.vibration-ms == opt.ms;
+                            clicked => {
+                                root.vibration-ms = opt.ms;
+                                root.set-vibration-duration(opt.ms);
+                                root.show-vibration-modal = false;
+                                back-scope.focus();
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if root.show-restore-defaults-modal : Rectangle {
+        x: 0; y: 0; width: parent.width; height: parent.height;
+        background: #00000099;
+        TouchArea { clicked => { root.show-restore-defaults-modal = false; back-scope.focus(); } }
+        Rectangle {
+            width: Math.min(parent.width, 520px);
+            x: (parent.width - self.width) / 2;
+            height: rd-sheet-col.preferred-height;
+            y: parent.height - self.height;
+            border-top-left-radius: 28px; border-top-right-radius: 28px;
+            background: Theme.surface-modal; border-width: 1px; border-color: Theme.border; clip: true;
+            TouchArea { clicked => { back-scope.focus(); } }
+            rd-sheet-col := VerticalLayout {
+                padding-left: 18px; padding-right: 18px; padding-top: 18px;
+                padding-bottom: Math.max(18px, root.safe-area-insets.bottom + 10px);
+                spacing: 14px;
+                HorizontalLayout {
+                    spacing: 12px;
+                    VerticalLayout {
+                        horizontal-stretch: 1; min-width: 0px; alignment: center; spacing: 2px;
+                        Text { text: "Restore default habits?"; color: Theme.text-primary; font-size: 18px; font-weight: 700; overflow: elide; }
+                        Text { text: "Adds any missing starter habits without deleting your existing ones."; color: Theme.text-muted; font-size: 11px; font-weight: 600; wrap: word-wrap; }
+                    }
+                    Rectangle {
+                        width: 34px; height: 34px; border-radius: 17px;
+                        background: rd-x-touch.pressed ? Theme.border : Theme.surface-muted;
+                        border-width: 1px; border-color: Theme.border;
+                        Path {
+                            width: 14px; height: 14px; x: 10px; y: 10px;
+                            viewbox-x: 0; viewbox-y: 0; viewbox-width: 24; viewbox-height: 24;
+                            commands: "M 6 6 L 18 18 M 18 6 L 6 18";
+                            stroke: Theme.text-primary; stroke-width: 2.3px; stroke-line-cap: round; fill: transparent;
+                        }
+                        rd-x-touch := TouchArea {
+                            accessible-role: button; accessible-label: "Close restore defaults prompt";
+                            clicked => { root.show-restore-defaults-modal = false; back-scope.focus(); }
+                        }
+                    }
+                }
+                HorizontalLayout {
+                    spacing: 10px;
+                    Rectangle {
+                        horizontal-stretch: 1; height: 46px; border-radius: 23px;
+                        background: rd-cancel-touch.pressed ? Theme.border : Theme.surface-muted;
+                        border-width: 1px; border-color: Theme.border;
+                        Text { text: "Cancel"; color: Theme.text-secondary; font-size: Theme.large ? 15px : 13.5px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
+                        rd-cancel-touch := TouchArea {
+                            accessible-role: button; accessible-label: "Cancel";
+                            clicked => { root.show-restore-defaults-modal = false; back-scope.focus(); }
+                        }
+                    }
+                    Rectangle {
+                        horizontal-stretch: 1.5; height: 46px; border-radius: 23px;
+                        background: rd-ok-touch.pressed ? Theme.accent.darker(10%) : Theme.accent;
+                        Text { text: "Restore Defaults"; color: Theme.on-accent; font-size: Theme.large ? 15px : 13.5px; font-weight: 800; horizontal-alignment: center; vertical-alignment: center; }
+                        rd-ok-touch := TouchArea {
+                            accessible-role: button; accessible-label: "Restore default habits";
+                            clicked => {
+                                root.show-restore-defaults-modal = false;
+                                back-scope.focus();
+                                root.restore-default-habits();
                             }
                         }
                     }

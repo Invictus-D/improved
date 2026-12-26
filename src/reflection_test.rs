@@ -995,6 +995,8 @@ fn check_journal_and_stats_models(ui: &MainWindow) {
         save_path: None,
         toast_timer: None,
         milestone_timer: None,
+        checkin_undo: None,
+        checkin_undo_timer: None,
         input_error_timer: None,
         #[cfg(target_os = "android")]
         android_app: None,

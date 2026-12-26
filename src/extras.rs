@@ -112,6 +112,10 @@ pub(super) fn connect(window: &MainWindow, state: &Rc<RefCell<AppState>>) {
             call_void_method(st.android_app.as_ref(), "openExactAlarmSettings");
             return;
         }
+        if key == "test-reminder" {
+            call_void_method(st.android_app.as_ref(), "testReminder");
+            return;
+        }
         let _tx = begin_change(&mut st);
         match key.as_str() {
             "dark" | "light" => st.dark_mode = key == "dark",

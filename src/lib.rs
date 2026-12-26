@@ -169,6 +169,8 @@ struct AppState {
     save_path: Option<PathBuf>,
     toast_timer: Option<Timer>,
     milestone_timer: Option<Timer>,
+    checkin_undo: Option<(i32, i64, Option<i32>, bool)>,
+    checkin_undo_timer: Option<Timer>,
     input_error_timer: Option<Timer>,
     #[cfg(target_os = "android")]
     android_app: Option<slint::android::AndroidApp>,
@@ -1239,6 +1241,8 @@ fn android_main(app: slint::android::AndroidApp) {
         save_path,
         toast_timer: None,
         milestone_timer: None,
+        checkin_undo: None,
+        checkin_undo_timer: None,
         input_error_timer: None,
         android_app: Some(app_handle),
     }));
@@ -1300,6 +1304,16 @@ fn android_main(app: slint::android::AndroidApp) {
             if restore_count >= 0 {
                 w.set_restore_habit_count(restore_count);
                 w.set_show_restore_modal(true);
+            }
+            let lock_mode = consume_lock_prompt(st.android_app.as_ref());
+            if lock_mode >= 0 {
+                w.set_lock_modal_enable(lock_mode == 1);
+                w.set_show_lock_modal(true);
+            }
+            let vib_ms = consume_vibration_prompt(st.android_app.as_ref());
+            if vib_ms >= 0 {
+                w.set_vibration_ms(vib_ms);
+                w.set_show_vibration_modal(true);
             }
             let tick = local_minutes();
             if tick == minute
@@ -1606,6 +1620,51 @@ fn android_main(app: slint::android::AndroidApp) {
         window.on_cancel_restore_backup(move || {
             let st = state.borrow();
             call_void_method(st.android_app.as_ref(), "cancelRestoreBackup");
+        });
+    }
+    {
+        let state = Rc::clone(&state);
+        window.on_set_app_lock(move |enable| {
+            let st = state.borrow();
+            set_app_lock(st.android_app.as_ref(), enable);
+        });
+    }
+    {
+        let state = Rc::clone(&state);
+        window.on_set_vibration_duration(move |ms| {
+            let st = state.borrow();
+            set_vibration_duration(st.android_app.as_ref(), ms);
+        });
+    }
+    {
+        let state = Rc::clone(&state);
+        let weak = window.as_weak();
+        window.on_undo_checkin(move || {
+            let Some(w) = weak.upgrade() else { return };
+            let mut st = state.borrow_mut();
+            let _tx = begin_change(&mut st);
+            if let Some((id, day, prev_prog, was_skipped)) = st.checkin_undo.take() {
+                if let Some(h) = st.habits.iter_mut().find(|h| h.id == id) {
+                    if let Some(p) = prev_prog {
+                        h.progress.insert(day, p);
+                    } else {
+                        h.progress.remove(&day);
+                    }
+                    if was_skipped {
+                        h.skipped.insert(day);
+                    } else {
+                        h.skipped.remove(&day);
+                    }
+                    st.stats_dirty = true;
+                    st.streak_cache.remove(&id);
+                    if queue_save(&mut st) {
+                        call_void_method(st.android_app.as_ref(), "refreshWidget");
+                    }
+                }
+            }
+            st.checkin_undo_timer = None;
+            w.set_show_checkin_undo(false);
+            sync_ui(&w, &mut st);
         });
     }
 
@@ -2096,6 +2155,7 @@ fn android_main(app: slint::android::AndroidApp) {
         let weak = window.as_weak();
         window.on_toggle_habit(move |id, amount| {
             let mut celebration: Option<String> = None;
+            let mut undo_msg: Option<String> = None;
             {
                 let mut st = state.borrow_mut();
                 let prev_restore = st.restore;
@@ -2114,6 +2174,7 @@ fn android_main(app: slint::android::AndroidApp) {
                 let app_ref = st.android_app.clone();
                 let freeze = st.extra.streak_freeze;
                 let mut completed_now_title: Option<(String, i32)> = None;
+                let mut undo_entry: Option<(i32, i64, Option<i32>, bool)> = None;
                 let due_count_before = st.habits.iter().filter(|h| h.is_due_on(target_day)).count();
                 let was_all_done = due_count_before > 0
                     && st
@@ -2130,6 +2191,9 @@ fn android_main(app: slint::android::AndroidApp) {
                     if h.water && ((amount != -1 && cur >= goal) || (amount == -1 && cur == 0)) {
                         return;
                     }
+                    let prev_prog = h.progress.get(&target_day).copied();
+                    let was_skipped = h.skipped.contains(&target_day);
+                    undo_entry = Some((id, target_day, prev_prog, was_skipped));
                     if target_day < h.created {
                         if let Some((_, &first_rule)) = h.rules.first_key_value() {
                             h.rules.entry(target_day).or_insert(first_rule);
@@ -2139,6 +2203,7 @@ fn android_main(app: slint::android::AndroidApp) {
                     h.skipped.remove(&target_day);
                     if (h.water && amount == -1) || (!h.water && cur >= goal) {
                         h.progress.remove(&target_day);
+                        undo_msg = Some(format!("Cleared \"{}\"", h.title));
                     } else {
                         let next_c = if h.water {
                             let serving = if matches!(amount, 250 | 500 | 750 | 1000) {
@@ -2151,6 +2216,11 @@ fn android_main(app: slint::android::AndroidApp) {
                             cur + 1
                         };
                         h.progress.insert(target_day, next_c);
+                        if next_c >= goal {
+                            undo_msg = Some(format!("Marked \"{}\" done", h.title));
+                        } else {
+                            undo_msg = Some(format!("Updated \"{}\"", h.title));
+                        }
                         if cur < goal && next_c >= goal {
                             let s = h.current_streak_with_freeze(today, freeze);
                             completed_now_title = Some((h.title.clone(), s));
@@ -2165,6 +2235,7 @@ fn android_main(app: slint::android::AndroidApp) {
                         trigger_haptic(app_ref.as_ref());
                     }
                 }
+                st.checkin_undo = undo_entry;
                 let due_count_after = st.habits.iter().filter(|h| h.is_due_on(target_day)).count();
                 let is_all_done = due_count_after > 0
                     && st
@@ -2182,6 +2253,22 @@ fn android_main(app: slint::android::AndroidApp) {
                 }
             }
             if let Some(w) = weak.upgrade() {
+                if let Some(msg) = undo_msg {
+                    w.set_checkin_undo_label(SharedString::from(msg));
+                    w.set_show_checkin_undo(true);
+                    let weak_u = w.as_weak();
+                    let timer = Timer::default();
+                    timer.start(
+                        TimerMode::SingleShot,
+                        Duration::from_millis(3500),
+                        move || {
+                            if let Some(win) = weak_u.upgrade() {
+                                win.set_show_checkin_undo(false);
+                            }
+                        },
+                    );
+                    state.borrow_mut().checkin_undo_timer = Some(timer);
+                }
                 if let Some(msg) = celebration {
                     w.set_milestone_label(SharedString::from(msg));
                     w.set_show_milestone(true);

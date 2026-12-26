@@ -126,30 +126,105 @@ public class MainActivity extends NativeActivity {
         if (curtain != null) curtain.dismiss();
         super.onDestroy();
     }
+    private volatile int pendingLockPrompt = -1;
+    private volatile int pendingVibrationPrompt = -1;
+
+    public int consumeLockPrompt() {
+        int v = pendingLockPrompt;
+        if (v >= 0) pendingLockPrompt = -1;
+        return v;
+    }
+
+    public int consumeVibrationPrompt() {
+        int v = pendingVibrationPrompt;
+        if (v >= 0) pendingVibrationPrompt = -1;
+        return v;
+    }
+
     public void lockOptions() {
         runOnUiThread(() -> {
             boolean enable = !locked(this);
-            if (enable && !getSystemService(android.app.KeyguardManager.class).isDeviceSecure()) {
-                Toast.makeText(this,"Set up a device screen lock first",Toast.LENGTH_LONG).show(); return;
+            if (enable) {
+                android.app.KeyguardManager km = getSystemService(android.app.KeyguardManager.class);
+                if (km == null || !km.isDeviceSecure()) {
+                    Toast.makeText(this, "Set up a device screen lock first", Toast.LENGTH_LONG).show();
+                    return;
+                }
             }
-            new AlertDialog.Builder(this).setTitle(enable ? "Enable app lock?" : "Disable app lock?")
-                .setMessage("App lock uses your device credentials and hides widget and reminder details. Backups remain readable.")
-                .setNegativeButton("Cancel",null).setPositiveButton(enable ? "Enable" : "Disable",(dialog,index)->{
-                    getSharedPreferences("device",0).edit().putBoolean("lock",enable).apply();
-                    if (enable) {
-                        getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
-                        getSystemService(android.app.NotificationManager.class).cancelAll();
-                    } else getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
-                    refreshWidget();
-                }).show();
+            pendingLockPrompt = enable ? 1 : 0;
         });
     }
+
+    public void setAppLock(boolean enable) {
+        runOnUiThread(() -> {
+            if (enable) {
+                android.app.KeyguardManager km = getSystemService(android.app.KeyguardManager.class);
+                if (km == null || !km.isDeviceSecure()) {
+                    Toast.makeText(this, "Set up a device screen lock first", Toast.LENGTH_LONG).show();
+                    return;
+                }
+            }
+            getSharedPreferences("device", 0).edit().putBoolean("lock", enable).apply();
+            if (enable) {
+                getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
+                android.app.NotificationManager nm = getSystemService(android.app.NotificationManager.class);
+                if (nm != null) nm.cancelAll();
+            } else {
+                getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
+            }
+            refreshWidget();
+            Toast.makeText(this, enable ? "App lock enabled" : "App lock disabled", Toast.LENGTH_SHORT).show();
+        });
+    }
+
     public void vibrationOptions() {
-        runOnUiThread(() -> new AlertDialog.Builder(this).setTitle("Vibration duration")
-            .setItems(new String[]{"Short","Normal","Long"},(dialog,index)->{
-                getSharedPreferences("device",0).edit().putInt("tick",new int[]{8,18,36}[index]).apply();
-                vibrateTick();
-            }).show());
+        int cur = getSharedPreferences("device", 0).getInt("tick", 18);
+        pendingVibrationPrompt = (cur == 8 || cur == 18 || cur == 36) ? cur : 18;
+    }
+
+    public void setVibrationDuration(int ms) {
+        int clamped = (ms == 8 || ms == 18 || ms == 36) ? ms : 18;
+        getSharedPreferences("device", 0).edit().putInt("tick", clamped).apply();
+        vibrateTick();
+    }
+
+    public void testReminder() {
+        runOnUiThread(() -> {
+            if (isFinishing() || isDestroyed()) return;
+            if (needsNotificationPermission()) {
+                requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 43);
+                Toast.makeText(this, "Allow notifications to test reminders", Toast.LENGTH_SHORT).show();
+                return;
+            }
+            ReminderScheduler.ensureChannel(this);
+            Intent launch = new Intent(this, MainActivity.class);
+            launch.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+            int flags = android.app.PendingIntent.FLAG_UPDATE_CURRENT;
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                flags |= android.app.PendingIntent.FLAG_IMMUTABLE;
+            }
+            android.app.PendingIntent contentIntent = android.app.PendingIntent.getActivity(this, 9999, launch, flags);
+            android.app.Notification.Builder builder;
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                builder = new android.app.Notification.Builder(this, ReminderScheduler.CHANNEL_ID);
+            } else {
+                builder = new android.app.Notification.Builder(this);
+                Uri sound = ReminderScheduler.getSoundUri(this);
+                if (sound != null) builder.setSound(sound);
+            }
+            int smallIcon = getResources().getIdentifier("ic_launcher_monochrome", "mipmap", getPackageName());
+            if (smallIcon == 0) smallIcon = android.R.drawable.ic_dialog_info;
+            builder.setSmallIcon(smallIcon)
+                   .setContentTitle("Improved · Test Reminder")
+                   .setContentText("Notifications and sound are working!")
+                   .setContentIntent(contentIntent)
+                   .setAutoCancel(true);
+            android.app.NotificationManager nm = (android.app.NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+            if (nm != null) {
+                nm.notify(9999, builder.build());
+                Toast.makeText(this, "Test notification sent", Toast.LENGTH_SHORT).show();
+            }
+        });
     }
     private static final String[] ICON_ALIASES = {
         ".LauncherSunset",
