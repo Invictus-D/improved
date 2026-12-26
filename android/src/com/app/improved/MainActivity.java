@@ -238,22 +238,42 @@ public class MainActivity extends NativeActivity {
         return am != null && !am.canScheduleExactAlarms();
     }
 
+    private volatile boolean pendingExactAlarmPrompt = false;
+
+    public boolean consumeExactAlarmPrompt() {
+        if (!pendingExactAlarmPrompt) return false;
+        pendingExactAlarmPrompt = false;
+        return true;
+    }
+
     private void maybeRequestExactAlarm() {
-        if (isFinishing() || isDestroyed() || !needsExactAlarmPrompt()) return;
+        if (isFinishing() || isDestroyed() || locked(this) || !needsExactAlarmPrompt()) return;
         SharedPreferences prefs = getSharedPreferences("habit_reminders_v4", Context.MODE_PRIVATE);
         prefs.edit().putBoolean(PREF_ASKED_EXACT_ALARM, true).apply();
-        new AlertDialog.Builder(this)
-                .setTitle("Allow exact alarms")
-                .setMessage("To deliver habit and water reminders at the exact scheduled time, please allow Alarms & reminders in Settings.")
-                .setPositiveButton("Open Settings", (d, w) -> {
-                    try {
-                        Intent intent = new Intent(android.provider.Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM);
-                        intent.setData(Uri.parse("package:" + getPackageName()));
-                        startActivity(intent);
-                    } catch (Exception ignored) { }
-                })
-                .setNegativeButton("Not now", null)
-                .show();
+        pendingExactAlarmPrompt = true;
+    }
+
+    public void openExactAlarmSettings() {
+        runOnUiThread(() -> {
+            if (isFinishing() || isDestroyed()) return;
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+                Toast.makeText(this, "Exact alarms are enabled automatically on this Android version.", Toast.LENGTH_SHORT).show();
+                return;
+            }
+            try {
+                Intent intent = new Intent(android.provider.Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM);
+                intent.setData(Uri.parse("package:" + getPackageName()));
+                startActivity(intent);
+            } catch (Exception e) {
+                try {
+                    Intent fallback = new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
+                    fallback.setData(Uri.parse("package:" + getPackageName()));
+                    startActivity(fallback);
+                } catch (Exception ignored) {
+                    Toast.makeText(this, "Open Android Settings to allow Alarms & reminders.", Toast.LENGTH_SHORT).show();
+                }
+            }
+        });
     }
 
     @Override
@@ -268,7 +288,7 @@ public class MainActivity extends NativeActivity {
 
     private final Handler permissionHandler = new Handler(Looper.getMainLooper());
     private final Runnable permissionPromptRunnable = () -> {
-        if (isFinishing() || isDestroyed()) return;
+        if (isFinishing() || isDestroyed() || locked(this)) return;
         if (needsNotificationPermission()) {
             requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, REQ_POST_NOTIFICATIONS);
             return;

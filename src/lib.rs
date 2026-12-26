@@ -1316,6 +1316,9 @@ fn android_main(app: slint::android::AndroidApp) {
                 w.set_save_error(true);
                 call_void_method(st.android_app.as_ref(), "saveFailed");
             }
+            if consume_exact_alarm_prompt(st.android_app.as_ref()) {
+                w.set_show_exact_alarm_modal(true);
+            }
             let tick = local_minutes();
             if tick == minute
                 && st.last_today == today_epoch_day()

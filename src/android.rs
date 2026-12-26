@@ -65,6 +65,7 @@ pub(super) fn call_void_method(app: Option<&slint::android::AndroidApp>, method:
         "requestNotificationPermissionDelayed" => {
             jni::jni_str!("requestNotificationPermissionDelayed")
         }
+        "openExactAlarmSettings" => jni::jni_str!("openExactAlarmSettings"),
         _ => return,
     };
     let vm = unsafe { jni::JavaVM::from_raw(vm_ptr) };
@@ -412,4 +413,40 @@ pub(super) fn move_reminder(
         })
     })
     .unwrap_or_else(|_: jni::errors::Error| unavailable())
+}
+
+#[cfg(target_os = "android")]
+pub(super) fn consume_exact_alarm_prompt(app: Option<&slint::android::AndroidApp>) -> bool {
+    let Some(app) = app else { return false };
+    let vm_ptr = app.vm_as_ptr() as *mut jni::sys::JavaVM;
+    let act_ptr = app.activity_as_ptr() as jni::sys::jobject;
+    if vm_ptr.is_null() || act_ptr.is_null() {
+        return false;
+    }
+    let vm = unsafe { jni::JavaVM::from_raw(vm_ptr) };
+    let out = vm.attach_current_thread(|env| -> jni::errors::Result<bool> {
+        env.with_local_frame(4, |env| -> jni::errors::Result<bool> {
+            let activity = std::mem::ManuallyDrop::new(unsafe {
+                jni::objects::JObject::from_raw(env, act_ptr)
+            });
+            match env.call_method(
+                &*activity,
+                jni::jni_str!("consumeExactAlarmPrompt"),
+                jni::jni_sig!("()Z"),
+                &[],
+            ) {
+                Ok(v) => v.z(),
+                Err(_) => {
+                    clear_jni_exception(env);
+                    Ok(false)
+                }
+            }
+        })
+    });
+    out.unwrap_or(false)
+}
+
+#[cfg(not(target_os = "android"))]
+pub(super) fn consume_exact_alarm_prompt(_: Option<&()>) -> bool {
+    false
 }

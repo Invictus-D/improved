@@ -390,10 +390,10 @@ export component StatsView inherits ScrollView {
                 }
 
                 comp-chart := Rectangle {
-                    height: 92px;
+                    height: 144px;
                     property <int> count: root.weekly-bars.length;
                     property <length> pad-top: 8px;
-                    property <length> plot-h: 66px;
+                    property <length> plot-h: 116px;
                     property <length> dot-pad: self.count <= 7 ? 12px : 5px;
                     property <float> vw: self.width / 1px;
                     property <float> vh: self.height / 1px;
@@ -612,7 +612,7 @@ export component StatsView inherits ScrollView {
                                 : Theme.accent-red;
                         }
                         Text { horizontal-stretch: 1; text: item.title; color: Theme.text-primary; font-size: 12.5px; font-weight: 600; vertical-alignment: center; overflow: elide; }
-                        Text { horizontal-stretch: 0; horizontal-alignment: right; text: item.status; color: item.skipped ? Theme.text-muted : item.completed ? Theme.success-text : Theme.error-text; font-size: 10.5px; font-weight: 700; vertical-alignment: center; }
+                        Text { horizontal-stretch: 0; horizontal-alignment: right; text: item.status; color: item.skipped ? Theme.text-muted : item.completed ? Theme.success-text : (root.dark-mode ? #ef4444 : #7f1d1d); font-size: 10.5px; font-weight: 700; vertical-alignment: center; }
                     }
                     TouchArea { accessible-role: button; accessible-label: "Edit " + item.title; clicked => { root.edit-checkin(item.id); } }
                 }

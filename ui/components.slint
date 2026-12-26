@@ -516,12 +516,12 @@ export component NavItem inherits Rectangle {
     accessible-label: root.label;
     accessible-checked: root.active;
     accessible-action-default => { root.clicked(); }
-    border-radius: 26px;
+    border-radius: 22px;
     background: press.pressed ? Theme.text-primary.with-alpha(0.07) : transparent;
     Path {
-        width: press.pressed ? 19px : 21px;
+        width: press.pressed ? 17px : 19px;
         height: self.width;
-        x: (parent.width - self.width)/2; y: 19px - self.height/2;
+        x: (parent.width - self.width)/2; y: 14px - self.height/2;
         viewbox-width: 24; viewbox-height: 24;
         commands: root.icon; fill: transparent;
         stroke: root.ink; stroke-width: root.active ? 2.2px : 1.8px;
@@ -530,9 +530,9 @@ export component NavItem inherits Rectangle {
         animate stroke { duration: Theme.reduced ? 0ms : 160ms; }
     }
     Text {
-        y: 35px; height: 16px; width: parent.width;
+        y: 28px; height: 14px; width: parent.width;
         text: root.label; color: root.ink;
-        font-size: root.width < 61px ? 9px : Theme.large ? 10.5px : 9.5px;
+        font-size: root.width < 61px ? 8.5px : Theme.large ? 10px : 9px;
         font-weight: root.active ? 700 : 500;
         horizontal-alignment: center; vertical-alignment: center;
         overflow: elide;

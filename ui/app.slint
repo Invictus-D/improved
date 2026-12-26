@@ -367,6 +367,7 @@ export component MainWindow inherits Window {
     in-out property <bool> confirm-restore-defaults: false;
     in-out property <bool> show-privacy-modal: false;
     in-out property <bool> show-licenses-modal: false;
+    in-out property <bool> show-exact-alarm-modal: false;
     in-out property <int> settings-page;
     property <length> dock-gap: Math.max(root.safe-area-insets.bottom + 8px, root.height < 500px ? 8px : 21px);
     property <bool> dock-hidden: root.nav-hidden || root.ime-open;
@@ -491,6 +492,10 @@ export component MainWindow inherits Window {
                     root.input-error-msg = "";
                     root.show-add = false;
                     back-scope.focus();
+                    return accept;
+                }
+                if (root.show-exact-alarm-modal) {
+                    root.show-exact-alarm-modal = false;
                     return accept;
                 }
                 if (root.show-privacy-modal) {
@@ -1069,6 +1074,7 @@ export component MainWindow inherits Window {
                         if root.quiet-hours-enabled : TimeStep { title: "End"; value: root.quiet-end-label; adjust(d) => { root.adjust-quiet-hours(1,d); } }
                         SettingsToggleRow { title: "Daily summary"; checked: root.daily-summary-enabled; dark-mode: root.dark-mode; toggled => { root.toggle-daily-summary(); } }
                         if root.daily-summary-enabled : TimeStep { title: "Send at"; value: root.daily-summary-label; adjust(d) => { root.adjust-summary-hour(d); } }
+                        SettingLink { title: "Exact alarm timing"; detail: "Allow Alarms & reminders for on-time alerts"; clicked => { root.change-option("exact-alarm"); } }
                     }
                     if root.settings-page == 3 : Group {
                         SettingsToggleRow { title: "Haptic feedback"; checked: root.haptics-enabled; dark-mode: root.dark-mode; toggled => { root.toggle-haptics(); } }
@@ -1306,14 +1312,14 @@ export component MainWindow inherits Window {
 
     // One dock keeps its five hit targets aligned when the window resizes.
     Rectangle {
-        y: parent.height - self.height; height: root.dock-gap + 90px;
+        y: parent.height - self.height; height: root.dock-gap + 74px;
         background: @linear-gradient(180deg, transparent 0%, Theme.bg.with-alpha(0.92) 100%);
         opacity: root.dock-hidden ? 0 : 1;
         animate opacity { duration: Theme.reduced ? 0ms : 170ms; }
     }
     dock := Rectangle {
         width: Math.min(parent.width - (parent.width < 360px ? 16px : 28px), 480px);
-        height: 64px;
+        height: 50px;
         x: (parent.width - self.width) / 2;
         y: root.dock-hidden ? parent.height + 16px : parent.height - self.height - root.dock-gap;
         opacity: root.dock-hidden ? 0 : 1;
@@ -1325,9 +1331,9 @@ export component MainWindow inherits Window {
         // Left: Split floating capsule pill containing the 4 destinations
         nav-pill := Rectangle {
             x: 0; y: 0;
-            width: parent.width - 72px;
-            height: 64px;
-            border-radius: 32px;
+            width: parent.width - 58px;
+            height: 50px;
+            border-radius: 25px;
             background: Theme.dock;
             border-width: 1px;
             border-color: Theme.dark-mode ? #ffffff1f : #00000012;
@@ -1338,17 +1344,17 @@ export component MainWindow inherits Window {
 
             // Smooth sliding active pill behind the icon only
             Rectangle {
-                width: Math.min(48px, nav-pill.slot - 12px);
-                height: 30px;
-                border-radius: 15px;
+                width: Math.min(44px, nav-pill.slot - 10px);
+                height: 24px;
+                border-radius: 12px;
                 x: 6px + nav-pill.slot * (dock.selected + 0.5) - self.width / 2;
-                y: 8px;
+                y: 5px;
                 background: Theme.accent.with-alpha(Theme.dark-mode ? 0.20 : 0.16);
                 animate x { duration: Theme.reduced ? 0ms : 240ms; easing: cubic-bezier(0.22,1,0.36,1); }
             }
 
             NavItem {
-                x: 6px; width: nav-pill.slot; y: 4px; height: 56px;
+                x: 6px; width: nav-pill.slot; y: 3px; height: 44px;
                 label: "Today"; active: dock.selected == 0;
                 icon: "M 8 3 H 16 Q 21 3 21 8 V 16 Q 21 21 16 21 H 8 Q 3 21 3 16 V 8 Q 3 3 8 3 Z M 7.5 12 L 10.5 15 L 16.5 9";
                 clicked => {
@@ -1358,13 +1364,13 @@ export component MainWindow inherits Window {
                 }
             }
             NavItem {
-                x: 6px + nav-pill.slot; width: nav-pill.slot; y: 4px; height: 56px;
+                x: 6px + nav-pill.slot; width: nav-pill.slot; y: 3px; height: 44px;
                 label: "Journal"; active: dock.selected == 1;
                 icon: "M 6 21 H 18 Q 20 21 20 19 V 5 Q 20 3 18 3 H 7 Q 4 3 4 6 V 18 Q 4 21 6 21 M 4 18 Q 4 15 7 15 H 20 M 9 7 H 15 M 9 11 H 13";
                 clicked => { root.flush-note(); root.open-note-sheet(); }
             }
             NavItem {
-                x: 6px + 2 * nav-pill.slot; width: nav-pill.slot; y: 4px; height: 56px;
+                x: 6px + 2 * nav-pill.slot; width: nav-pill.slot; y: 3px; height: 44px;
                 label: "Stats"; active: dock.selected == 2;
                 icon: "M 4 17 V 11 M 12 17 V 3 M 20 17 V 7 M 3 21 H 21";
                 clicked => {
@@ -1374,7 +1380,7 @@ export component MainWindow inherits Window {
                 }
             }
             NavItem {
-                x: 6px + 3 * nav-pill.slot; width: nav-pill.slot; y: 4px; height: 56px;
+                x: 6px + 3 * nav-pill.slot; width: nav-pill.slot; y: 3px; height: 44px;
                 label: "Settings"; active: dock.selected == 3;
                 icon: "M 3 7 H 6 M 12 7 H 21 M 3 17 H 12 M 18 17 H 21 M 12 7 A 3 3 0 1 1 6 7 A 3 3 0 1 1 12 7 M 18 17 A 3 3 0 1 1 12 17 A 3 3 0 1 1 18 17";
                 clicked => {
@@ -1387,12 +1393,12 @@ export component MainWindow inherits Window {
 
         // Right: Detached circular Add Habit floating action button
         Rectangle {
-            x: parent.width - 62px; y: 1px;
-            width: 62px; height: 62px;
+            x: parent.width - 50px; y: 0px;
+            width: 50px; height: 50px;
             accessible-role: button; accessible-label: "Add habit";
             accessible-action-default => { root.begin-add(); }
             Rectangle {
-                width: add-touch.pressed ? 54px : 60px;
+                width: add-touch.pressed ? 44px : 50px;
                 height: self.width;
                 x: (parent.width - self.width) / 2;
                 y: (parent.height - self.height) / 2;
@@ -1402,10 +1408,10 @@ export component MainWindow inherits Window {
                 drop-shadow-blur: 16px; drop-shadow-offset-y: 5px;
                 animate width { duration: Theme.reduced ? 0ms : 120ms; easing: ease-out; }
                 Path {
-                    width: 24px; height: 24px; x: (parent.width - self.width)/2; y: self.x;
+                    width: 20px; height: 20px; x: (parent.width - self.width)/2; y: self.x;
                     viewbox-width: 24; viewbox-height: 24;
                     commands: "M 12 2 V 22 M 2 12 H 22";
-                    stroke: Theme.on-accent; stroke-width: 2.8px; stroke-line-cap: round;
+                    stroke: Theme.on-accent; stroke-width: 2.6px; stroke-line-cap: round;
                 }
             }
             add-touch := TouchArea { clicked => { root.begin-add(); } }
@@ -4199,6 +4205,198 @@ export component MainWindow inherits Window {
     if root.show-licenses-modal : LicensesModal {
         bottom-inset: root.safe-area-insets.bottom;
         close => { root.show-licenses-modal = false; }
+    }
+
+    if root.show-exact-alarm-modal : Rectangle {
+        x: 0;
+        y: 0;
+        width: parent.width;
+        height: parent.height;
+        background: #00000099;
+
+        TouchArea {
+            clicked => { root.show-exact-alarm-modal = false; back-scope.focus(); }
+        }
+
+        Rectangle {
+            width: Math.min(parent.width, 520px);
+            x: (parent.width - self.width) / 2;
+            height: exact-sheet-col.preferred-height;
+            y: parent.height - self.height;
+            border-top-left-radius: 28px;
+            border-top-right-radius: 28px;
+            background: Theme.surface-modal;
+            border-width: 1px;
+            border-color: Theme.border;
+            clip: true;
+
+            TouchArea { clicked => { back-scope.focus(); } }
+
+            exact-sheet-col := VerticalLayout {
+                padding-left: 18px;
+                padding-right: 18px;
+                padding-top: 18px;
+                padding-bottom: Math.max(18px, root.safe-area-insets.bottom + 10px);
+                spacing: 14px;
+
+                HorizontalLayout {
+                    spacing: 12px;
+
+                    Rectangle {
+                        width: 44px;
+                        height: 44px;
+                        border-radius: 14px;
+                        background: Theme.accent.with-alpha(root.dark-mode ? 0.22 : 0.16);
+                        border-width: 1px;
+                        border-color: Theme.accent.with-alpha(0.45);
+
+                        Path {
+                            x: 11px;
+                            y: 11px;
+                            width: 22px;
+                            height: 22px;
+                            viewbox-x: 0;
+                            viewbox-y: 0;
+                            viewbox-width: 24;
+                            viewbox-height: 24;
+                            commands: "M 18 8 A 6 6 0 0 0 6 8 C 6 15 3 17 3 17 H 21 C 21 17 18 15 18 8 M 13.73 21 A 2 2 0 0 1 10.27 21";
+                            stroke: Theme.accent-text;
+                            stroke-width: 2.1px;
+                            stroke-line-cap: round;
+                            stroke-line-join: round;
+                            fill: transparent;
+                        }
+                    }
+
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        min-width: 0px;
+                        alignment: center;
+                        spacing: 2px;
+                        Text {
+                            text: "Allow exact alarms";
+                            color: Theme.text-primary;
+                            font-size: 18px;
+                            font-weight: 700;
+                            overflow: elide;
+                        }
+                        Text {
+                            text: "On-time habit & water reminders";
+                            color: Theme.text-muted;
+                            font-size: 11px;
+                            font-weight: 600;
+                            overflow: elide;
+                        }
+                    }
+
+                    Rectangle {
+                        width: 34px;
+                        height: 34px;
+                        y: 5px;
+                        border-radius: 17px;
+                        background: exact-x-touch.pressed ? Theme.border : Theme.surface-muted;
+                        border-width: 1px;
+                        border-color: Theme.border;
+                        Path {
+                            width: 14px; height: 14px; x: 10px; y: 10px;
+                            viewbox-x: 0; viewbox-y: 0; viewbox-width: 24; viewbox-height: 24;
+                            commands: "M 6 6 L 18 18 M 18 6 L 6 18";
+                            stroke: Theme.text-primary;
+                            stroke-width: 2.3px;
+                            stroke-line-cap: round;
+                            fill: transparent;
+                        }
+                        exact-x-touch := TouchArea {
+                            accessible-role: button;
+                            accessible-label: "Close exact alarms prompt";
+                            accessible-action-default => { root.show-exact-alarm-modal = false; back-scope.focus(); }
+                            clicked => { root.show-exact-alarm-modal = false; back-scope.focus(); }
+                        }
+                    }
+                }
+
+                Rectangle {
+                    height: exact-info-col.preferred-height;
+                    border-radius: 16px;
+                    background: Theme.surface-muted;
+                    border-width: 1px;
+                    border-color: Theme.border;
+
+                    exact-info-col := VerticalLayout {
+                        padding: 12px;
+                        spacing: 6px;
+                        Text {
+                            text: "• Delivers your habit & water notifications at the exact scheduled minute.";
+                            color: Theme.text-secondary;
+                            font-size: Theme.large ? 13.5px : 12px;
+                            wrap: word-wrap;
+                        }
+                        Text {
+                            text: "• No loud alarm ringtones — only your normal reminder notifications.";
+                            color: Theme.text-secondary;
+                            font-size: Theme.large ? 13.5px : 12px;
+                            wrap: word-wrap;
+                        }
+                    }
+                }
+
+                HorizontalLayout {
+                    spacing: 10px;
+
+                    Rectangle {
+                        horizontal-stretch: 1;
+                        height: 46px;
+                        border-radius: 23px;
+                        background: exact-later-touch.pressed ? Theme.border : Theme.surface-muted;
+                        border-width: 1px;
+                        border-color: Theme.border;
+                        Text {
+                            text: "Not now";
+                            color: Theme.text-secondary;
+                            font-size: Theme.large ? 14px + 1px : 13.5px;
+                            font-weight: 700;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                        exact-later-touch := TouchArea {
+                            accessible-role: button;
+                            accessible-label: "Not now";
+                            accessible-action-default => { root.show-exact-alarm-modal = false; back-scope.focus(); }
+                            clicked => { root.show-exact-alarm-modal = false; back-scope.focus(); }
+                        }
+                    }
+
+                    Rectangle {
+                        horizontal-stretch: 1.5;
+                        height: 46px;
+                        border-radius: 23px;
+                        background: exact-open-touch.pressed ? Theme.accent.darker(10%) : Theme.accent;
+                        Text {
+                            text: "Open Settings";
+                            color: Theme.on-accent;
+                            font-size: Theme.large ? 14px + 1px : 13.5px;
+                            font-weight: 800;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                        exact-open-touch := TouchArea {
+                            accessible-role: button;
+                            accessible-label: "Open Settings for exact alarms";
+                            accessible-action-default => {
+                                root.show-exact-alarm-modal = false;
+                                back-scope.focus();
+                                root.change-option("exact-alarm");
+                            }
+                            clicked => {
+                                root.show-exact-alarm-modal = false;
+                                back-scope.focus();
+                                root.change-option("exact-alarm");
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
     }
 

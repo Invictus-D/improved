@@ -190,10 +190,16 @@ public class ReminderScheduler {
             flags |= PendingIntent.FLAG_IMMUTABLE;
         }
         PendingIntent pi = PendingIntent.getBroadcast(ctx, reqCode, intent, flags);
-        if (pi != null) am.cancel(pi);
+        if (pi != null) {
+            am.cancel(pi);
+            pi.cancel();
+        }
         intent.setAction("com.app.improved.SNOOZED");
         PendingIntent snoozePi = PendingIntent.getBroadcast(ctx, reqCode, intent, flags);
-        if (snoozePi != null) am.cancel(snoozePi);
+        if (snoozePi != null) {
+            am.cancel(snoozePi);
+            snoozePi.cancel();
+        }
         NotificationManager nm = ctx.getSystemService(NotificationManager.class);
         if (nm != null) nm.cancel(reqCode);
     }
@@ -222,6 +228,8 @@ public class ReminderScheduler {
                 "Take a moment to review today's habits & mood.",
                 sumH, 0, false
             );
+        } else {
+            cancelByReqCode(ctx, am, REQ_DAILY_SUMMARY);
         }
 
         // Restore all custom habit alarms persisted in SharedPreferences (survives reboot!)
