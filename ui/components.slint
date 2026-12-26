@@ -151,9 +151,11 @@ export component TimelineRow inherits Rectangle {
         border-radius: 18px;
         background: card-touch.pressed
             ? (root.dark-mode ? #22222a : #ececef)
-            : root.habit.completed ? root.card-tint : Theme.timeline-card;
+            : root.habit.completed ? root.card-tint
+            : root.hydration ? @linear-gradient(135deg, #22b8e51a 0%, Theme.timeline-card 68%)
+            : Theme.timeline-card;
         border-width: 1px;
-        border-color: root.habit.completed ? root.card-border : Theme.border;
+        border-color: root.habit.completed ? root.card-border : (root.hydration ? #22b8e544 : Theme.border);
 
         animate background { duration: Theme.reduced ? 0ms : 150ms; easing: cubic-bezier(0.22, 1, 0.36, 1); }
 
@@ -208,6 +210,27 @@ export component TimelineRow inherits Rectangle {
                 fill: transparent;
             }
 
+            if root.hydration && !root.habit.completed && !root.habit.skipped && root.habit.tap-count == 0 : Path {
+                x: (parent.width - 13px) / 2;
+                y: (parent.height - 13px) / 2;
+                width: 13px;
+                height: 13px;
+                viewbox-x: 0; viewbox-y: 0; viewbox-width: 24; viewbox-height: 24;
+                commands: "M 12 3 C 12 3 6 10.5 6 15 A 6 6 0 0 0 18 15 C 18 10.5 12 3 12 3 Z";
+                stroke: Theme.water;
+                stroke-width: 2px;
+                fill: Theme.water.with-alpha(0.25);
+            }
+
+            if root.hydration && !root.habit.completed && !root.habit.skipped && root.habit.tap-count > 0 : Text {
+                text: Math.floor(100 * root.habit.tap-count / Math.max(1, root.habit.target-count)) + "%";
+                color: root.dark-mode ? #7dd3fc : #0369a1;
+                font-size: 8px;
+                font-weight: 800;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+
             if !root.habit.completed && !root.habit.skipped && !root.hydration && root.habit.target-count > 1 : Text {
                 text: root.habit.target-count > 9 || root.habit.tap-count > 9
                     ? Math.floor(100 * root.habit.tap-count / root.habit.target-count) + "%"
@@ -259,7 +282,9 @@ export component TimelineRow inherits Rectangle {
         VerticalLayout {
             x: 55px;
             y: 0;
-            width: Math.max(0px, parent.width - 55px - (root.habit.streak > 0 && root.habit.status == 0 ? 68px : 14px));
+            width: Math.max(0px, parent.width - 55px
+                - (root.hydration && !root.habit.completed && root.habit.status == 0 ? 78px : 0px)
+                - (root.habit.streak > 0 && root.habit.status == 0 ? 64px : 14px));
             height: parent.height;
             alignment: center;
             spacing: 3px;
@@ -295,11 +320,41 @@ export component TimelineRow inherits Rectangle {
             }
         }
 
+        // Right-side Quick-Add Water Pill (+250ml / +serving)
+        if root.hydration && !root.habit.completed && root.habit.status == 0 : Rectangle {
+            width: Math.max(58px, water-quick-lbl.preferred-width + 18px);
+            height: 28px;
+            x: parent.width - self.width - 12px;
+            y: (parent.height - self.height) / 2;
+            border-radius: 14px;
+            background: water-quick-touch.pressed
+                ? Theme.water.with-alpha(root.dark-mode ? 0.36 : 0.28)
+                : Theme.water.with-alpha(root.dark-mode ? 0.20 : 0.14);
+            border-width: 1px;
+            border-color: Theme.water.with-alpha(0.55);
+
+            water-quick-lbl := Text {
+                text: "+" + Math.max(250, root.habit.serving-ml) + "ml";
+                color: root.dark-mode ? #7dd3fc : #0369a1;
+                font-size: 10.5px;
+                font-weight: 800;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+
+            water-quick-touch := TouchArea {
+                accessible-role: button;
+                accessible-label: "Add " + Math.max(250, root.habit.serving-ml) + " ml of water";
+                accessible-action-default => { root.toggle(); }
+                clicked => { root.toggle(); }
+            }
+        }
+
         // Right-side Streak Pill Badge
         if root.habit.streak > 0 && root.habit.status == 0 : Rectangle {
             width: Math.max(40px, streak-row.preferred-width + 16px);
             height: 24px;
-            x: parent.width - self.width - 12px;
+            x: parent.width - self.width - (root.hydration && !root.habit.completed ? 84px : 12px);
             y: (parent.height - self.height) / 2;
             border-radius: 12px;
             background: root.habit.completed
@@ -335,7 +390,9 @@ export component TimelineRow inherits Rectangle {
     if root.habit.target-count > 1 : Rectangle {
         x: 55px;
         y: root.row-top + root.card-height - 6px;
-        width: Math.max(0px, parent.width - (root.habit.streak > 0 && root.habit.status == 0 ? 128px : 74px));
+        width: Math.max(0px, parent.width - 74px
+            - (root.hydration && !root.habit.completed && root.habit.status == 0 ? 74px : 0px)
+            - (root.habit.streak > 0 && root.habit.status == 0 ? 54px : 0px));
         height: 2.5px;
         border-radius: 1.5px;
         background: Theme.border;
@@ -355,7 +412,7 @@ export component TimelineRow inherits Rectangle {
         accessible-action-default => { root.info(); }
         x: 56px;
         y: root.row-top;
-        width: Math.max(0px, parent.width - 56px);
+        width: Math.max(0px, parent.width - 56px - (root.hydration && !root.habit.completed && root.habit.status == 0 ? 84px : 0px));
         height: root.card-height;
 
         pointer-event(event) => {

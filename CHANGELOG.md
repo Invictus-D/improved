@@ -8,12 +8,13 @@
 - **Today Hero Ring & Glance Strip:** Enlarged `84px` Hero Progress Ring and quick 2-pill glance strip (`streak` + `mood`) on the Today screen.
 - **Weekly Review Progress Pill:** Live `x / 3` completion pill across the three reflection prompts.
 - **Exact Alarm Timing, Test Reminder & Themed Permission Modals:** Added `Exact alarm timing` and `Test reminder` entries in Notification settings, plus themed in-app bottom sheets for exact-alarm permission, app lock, vibration duration, backup restore, and restore default habits.
-- **Check-in Undo Pill & Reorder Shortcuts:** Added a 3.5-second floating Undo pill on Today check-ins and `Move up` / `Move down` chips in the habit info sheet.
+- **Check-in Undo Pill & Header Reorder Arrows:** Added a 3.5-second floating Undo pill on Today check-ins and compact `↑` / `↓` reorder arrow buttons in the habit info sheet header.
+- **First-Time Quick Setup & Animated Logo Splash:** Replaced the static onboarding/splash screen with an animated active app logo reveal (`260ms` fade + scale) and an interactive Quick Setup card (optional name, theme selector, and daily reminders toggle).
 - **App Logo & README:** Added the Sunset Streak app logo, redesigned `README.md`, and credited Slint UI.
 
 ### Changed
 
-- **Today / Homepage (Option 1 Bento Accent Habit Cards):** Full-width habit cards with left-side habit-colored accent strip, circular check-in rings, right-side streak pill badge (`Nd`), multi-step progress bar for all multi-target habits, Sunset-bordered active date pill, and cleaner default view without search/filter clutter or the timeline red now-line.
+- **Today / Homepage (Option 1 Bento Accent Habit Cards & Water Card):** Full-width habit cards with left-side habit-colored accent strip, circular check-in rings, right-side streak pill badge (`Nd`), multi-step progress bar for all multi-target habits, and a redesigned cyan-tinted Water card with droplet/percentage ring and quick `+250ml` pill. Cleaner default view without search/filter clutter or the timeline red now-line.
 - **Slim Split-Pill Bottom Navbar:** Redesigned into a compact `50px` floating capsule pill (icon-only active highlight, crisp labels) paired with a detached circular `+` FAB.
 - **Stats Bento Analytics Studio (`Overview`, `Month`, `Trends`):**
   - **Overview:** Enlarged hero ring (`116px`/`128px`) and taller Completion area/line chart (`144px`) to fill card space cleanly.

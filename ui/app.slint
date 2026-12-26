@@ -2609,32 +2609,83 @@ export component MainWindow inherits Window {
                         }
                     }
 
-                    Rectangle {
-                        width: 34px;
-                        height: 34px;
-                        border-radius: 17px;
-                        background: close-info-touch.pressed ? Theme.border : Theme.surface-muted;
-                        border-width: 1px;
-                        border-color: Theme.border;
-                        Path {
-                            width: 14px; height: 14px; x: 10px; y: 10px;
-                            viewbox-x: 0; viewbox-y: 0; viewbox-width: 24; viewbox-height: 24;
-                            commands: "M 6 6 L 18 18 M 18 6 L 6 18";
-                            stroke: Theme.text-primary;
-                            stroke-width: 2.3px;
-                            stroke-line-cap: round;
-                            fill: transparent;
-                        }
-                        close-info-touch := TouchArea {
-                            accessible-role: button;
-                            accessible-label: "Close habit details";
-                            accessible-action-default => {
-                                root.show-habit-info = false;
-                                back-scope.focus();
+                    HorizontalLayout {
+                        spacing: 6px;
+                        Rectangle {
+                            width: 34px;
+                            height: 34px;
+                            border-radius: 17px;
+                            background: info-up-touch.pressed ? Theme.border : Theme.surface-muted;
+                            border-width: 1px;
+                            border-color: Theme.border;
+                            Path {
+                                width: 14px; height: 14px; x: 10px; y: 10px;
+                                viewbox-x: 0; viewbox-y: 0; viewbox-width: 24; viewbox-height: 24;
+                                commands: "M 12 19 V 5 M 6 11 L 12 5 L 18 11";
+                                stroke: Theme.text-primary;
+                                stroke-width: 2.3px;
+                                stroke-line-cap: round;
+                                stroke-line-join: round;
+                                fill: transparent;
                             }
-                            clicked => {
-                                root.show-habit-info = false;
-                                back-scope.focus();
+                            info-up-touch := TouchArea {
+                                accessible-role: button;
+                                accessible-label: "Move habit up";
+                                accessible-action-default => { root.drop-habit(root.info-habit-id, -1); }
+                                clicked => { root.drop-habit(root.info-habit-id, -1); }
+                            }
+                        }
+                        Rectangle {
+                            width: 34px;
+                            height: 34px;
+                            border-radius: 17px;
+                            background: info-down-touch.pressed ? Theme.border : Theme.surface-muted;
+                            border-width: 1px;
+                            border-color: Theme.border;
+                            Path {
+                                width: 14px; height: 14px; x: 10px; y: 10px;
+                                viewbox-x: 0; viewbox-y: 0; viewbox-width: 24; viewbox-height: 24;
+                                commands: "M 12 5 V 19 M 6 13 L 12 19 L 18 13";
+                                stroke: Theme.text-primary;
+                                stroke-width: 2.3px;
+                                stroke-line-cap: round;
+                                stroke-line-join: round;
+                                fill: transparent;
+                            }
+                            info-down-touch := TouchArea {
+                                accessible-role: button;
+                                accessible-label: "Move habit down";
+                                accessible-action-default => { root.drop-habit(root.info-habit-id, 1); }
+                                clicked => { root.drop-habit(root.info-habit-id, 1); }
+                            }
+                        }
+                        Rectangle {
+                            width: 34px;
+                            height: 34px;
+                            border-radius: 17px;
+                            background: close-info-touch.pressed ? Theme.border : Theme.surface-muted;
+                            border-width: 1px;
+                            border-color: Theme.border;
+                            Path {
+                                width: 14px; height: 14px; x: 10px; y: 10px;
+                                viewbox-x: 0; viewbox-y: 0; viewbox-width: 24; viewbox-height: 24;
+                                commands: "M 6 6 L 18 18 M 18 6 L 6 18";
+                                stroke: Theme.text-primary;
+                                stroke-width: 2.3px;
+                                stroke-line-cap: round;
+                                fill: transparent;
+                            }
+                            close-info-touch := TouchArea {
+                                accessible-role: button;
+                                accessible-label: "Close habit details";
+                                accessible-action-default => {
+                                    root.show-habit-info = false;
+                                    back-scope.focus();
+                                }
+                                clicked => {
+                                    root.show-habit-info = false;
+                                    back-scope.focus();
+                                }
                             }
                         }
                     }
@@ -2803,8 +2854,6 @@ export component MainWindow inherits Window {
                     spacing: 8px;
                     ChoiceChip { label: "Plan targets"; clicked => { root.open-habit-tool(2, root.info-habit-id, ""); } }
                     ChoiceChip { label: "Move reminder"; clicked => { root.open-habit-tool(3, root.info-habit-id, ""); } }
-                    ChoiceChip { label: "Move up"; clicked => { root.drop-habit(root.info-habit-id, -1); } }
-                    ChoiceChip { label: "Move down"; clicked => { root.drop-habit(root.info-habit-id, 1); } }
                 }
             }
             }
@@ -4132,16 +4181,19 @@ export component MainWindow inherits Window {
         }
     }
 
-    // Combined Welcome Onboarding (first launch) + Quick 1.2s Splash (repeat launches)
-    if root.show-welcome : Rectangle {
+    // Combined Welcome Quick Setup (first launch) + Animated Logo Splash (repeat launches)
+    welcome-overlay := Rectangle {
         x: 0;
         y: 0;
         width: parent.width;
         height: parent.height;
         background: Theme.bg;
+        visible: self.opacity > 0.01;
+        opacity: root.show-welcome ? 1.0 : 0.0;
+        animate opacity { duration: Theme.reduced ? 0ms : 260ms; easing: ease-out; }
 
         Timer {
-            interval: 220ms;
+            interval: 450ms;
             running: root.show-welcome && !root.is-first-launch;
             triggered => {
                 root.show-welcome = false;
@@ -4150,6 +4202,7 @@ export component MainWindow inherits Window {
 
         // Block background taps during onboarding; allow tap-to-skip on repeat splash
         TouchArea {
+            enabled: root.show-welcome;
             clicked => {
                 if (!root.is-first-launch) {
                     root.show-welcome = false;
@@ -4166,129 +4219,126 @@ export component MainWindow inherits Window {
             VerticalLayout {
                 width: parent.visible-width;
                 min-height: parent.visible-height;
-                padding-left: 28px;
-                padding-right: 28px;
+                padding-left: 24px;
+                padding-right: 24px;
                 padding-top: Math.max(24px, root.safe-area-insets.top + 16px);
                 padding-bottom: Math.max(24px, root.safe-area-insets.bottom + 16px);
                 alignment: center;
-                spacing: 20px;
+                spacing: 18px;
 
-                // Brand badge
+                // Animated App Logo Badge
                 HorizontalLayout {
                     alignment: center;
                     Rectangle {
-                        width: 82px;
-                        height: 82px;
-                        border-radius: 28px;
+                        width: root.show-welcome ? 88px : 102px;
+                        height: self.width;
+                        border-radius: 26px;
                         background: Theme.accent.with-alpha(0.12);
-                        border-width: 1px;
+                        border-width: 1.5px;
                         border-color: Theme.accent.with-alpha(0.35);
-                        drop-shadow-blur: 24px;
-                        drop-shadow-color: Theme.accent.with-alpha(0.18);
+                        drop-shadow-blur: 28px;
+                        drop-shadow-color: Theme.accent.with-alpha(0.24);
+                        animate width { duration: Theme.reduced ? 0ms : 280ms; easing: cubic-bezier(0.22, 1, 0.36, 1); }
 
-                        Path {
-                            x: 22px;
-                            y: 22px;
-                            width: 38px;
-                            height: 38px;
-                            viewbox-x: 0;
-                            viewbox-y: 0;
-                            viewbox-width: 24;
-                            viewbox-height: 24;
-                            commands: "M 12 2.5 L 14.4 9.6 L 21.5 12 L 14.4 14.4 L 12 21.5 L 9.6 14.4 L 2.5 12 L 9.6 9.6 Z";
-                            stroke: Theme.accent;
-                            stroke-width: 2px;
-                            stroke-line-cap: round;
-                            stroke-line-join: round;
-                            fill: Theme.accent.with-alpha(0.20);
+                        Image {
+                            x: (parent.width - self.width) / 2;
+                            y: (parent.height - self.height) / 2;
+                            width: parent.width - 14px;
+                            height: self.width;
+                            source: Theme.app-icon == 1 ? @image-url("./icons/emerald.png")
+                                : Theme.app-icon == 2 ? @image-url("./icons/indigo.png")
+                                : Theme.app-icon == 3 ? @image-url("./icons/daylight.png")
+                                : @image-url("./icons/sunset.png");
+                            image-fit: contain;
                         }
                     }
                 }
 
                 VerticalLayout {
-                    spacing: 6px;
+                    spacing: 4px;
                     Text {
                         text: "Improved";
                         color: Theme.text-primary;
-                        font-size: 34px;
+                        font-size: 32px;
                         font-weight: 800;
                         horizontal-alignment: center;
                     }
                     Text {
                         text: root.is-first-launch
-                            ? "Build better habits, one day at a time."
+                            ? "Quick setup — takes 10 seconds."
                             : "Welcome back.";
                         color: Theme.text-muted;
-                        font-size: Theme.large ? 14px + 2px : 14px;
+                        font-size: Theme.large ? 14px + 2px : 13.5px;
                         font-weight: 500;
                         horizontal-alignment: center;
                     }
                 }
 
-                // First-time highlights
-                if root.is-first-launch : VerticalLayout {
-                    spacing: 10px;
-                    padding-top: 8px;
+                // First-time Interactive Quick Setup
+                if root.is-first-launch : Rectangle {
+                    height: setup-col.preferred-height;
+                    border-radius: 22px;
+                    background: Theme.surface;
+                    border-width: 1px;
+                    border-color: Theme.border;
 
-                    Rectangle {
-                        height: 48px;
-                        border-radius: 16px;
-                        background: Theme.surface;
-                        border-width: 1px;
-                        border-color: Theme.border;
-                        HorizontalLayout {
-                            padding-left: 16px;
-                            padding-right: 16px;
-                            spacing: 12px;
-                            Rectangle { width: 8px; height: 8px; border-radius: 4px; y: 20px; background: Theme.accent; }
-                            Text { text: "Daily timeline, streaks & freeze protection"; color: Theme.text-primary; font-size: Theme.large ? 13px + 2px : 13px; font-weight: 600; vertical-alignment: center; overflow: elide; }
+                    setup-col := VerticalLayout {
+                        padding: 16px;
+                        spacing: 12px;
+
+                        Text {
+                            text: "YOUR NAME (OPTIONAL)";
+                            color: Theme.text-muted;
+                            font-size: 10px;
+                            font-weight: 800;
+                            letter-spacing: 0.7px;
                         }
-                    }
 
-                    Rectangle {
-                        height: 48px;
-                        border-radius: 16px;
-                        background: Theme.surface;
-                        border-width: 1px;
-                        border-color: Theme.border;
-                        HorizontalLayout {
-                            padding-left: 16px;
-                            padding-right: 16px;
-                            spacing: 12px;
-                            Rectangle { width: 8px; height: 8px; border-radius: 4px; y: 20px; background: #38bdf8; }
-                            Text { text: "Stats, mood history & calendar heatmap"; color: Theme.text-primary; font-size: Theme.large ? 13px + 2px : 13px; font-weight: 600; vertical-alignment: center; overflow: elide; }
+                        Field {
+                            hint: "e.g. Alex (shown in daily greeting)";
+                            value <=> root.draft-user-name;
+                            accepted => {
+                                root.save-user-name(root.draft-user-name);
+                                root.finish-onboarding();
+                            }
                         }
-                    }
 
-                    Rectangle {
-                        height: 48px;
-                        border-radius: 16px;
-                        background: Theme.surface;
-                        border-width: 1px;
-                        border-color: Theme.border;
-                        HorizontalLayout {
-                            padding-left: 16px;
-                            padding-right: 16px;
-                            spacing: 12px;
-                            Rectangle { width: 8px; height: 8px; border-radius: 4px; y: 20px; background: #a78bfa; }
-                            Text { text: "Private offline backup & daily reminders"; color: Theme.text-primary; font-size: Theme.large ? 13px + 2px : 13px; font-weight: 600; vertical-alignment: center; overflow: elide; }
+                        Text {
+                            text: "THEME";
+                            color: Theme.text-muted;
+                            font-size: 10px;
+                            font-weight: 800;
+                            letter-spacing: 0.7px;
+                        }
+
+                        Segments {
+                            options: ["System", "Light", "Dark"];
+                            selected: root.follow-system ? 0 : root.dark-mode ? 2 : 1;
+                            pick(i) => { root.change-option(i == 0 ? "system" : i == 1 ? "light" : "dark"); }
+                        }
+
+                        SettingsToggleRow {
+                            title: "Daily habit reminders";
+                            checked: root.reminders-enabled;
+                            dark-mode: root.dark-mode;
+                            toggled => { root.toggle-reminders(); }
                         }
                     }
                 }
 
                 if root.is-first-launch : Rectangle {
                     height: 52px;
-                    border-radius: 18px;
-                    background: gs-touch.pressed ? Theme.selected-pressed : Theme.selected-bg;
-                    drop-shadow-blur: 10px;
-                    drop-shadow-offset-y: 3px;
-                    drop-shadow-color: Theme.shadow-color;
+                    border-radius: 26px;
+                    background: gs-touch.pressed ? Theme.accent.darker(10%) : Theme.accent;
+                    drop-shadow-blur: 14px;
+                    drop-shadow-offset-y: 4px;
+                    drop-shadow-color: Theme.accent.with-alpha(0.30);
 
                     Text {
-                        text: "Get Started";
-                        color: Theme.selected-fg;
+                        text: "Start Tracking →";
+                        color: Theme.on-accent;
                         font-size: 15px;
-                        font-weight: 700;
+                        font-weight: 800;
                         horizontal-alignment: center;
                         vertical-alignment: center;
                     }
@@ -4296,8 +4346,14 @@ export component MainWindow inherits Window {
                     gs-touch := TouchArea {
                         accessible-role: button;
                         accessible-label: "Get Started";
-                        accessible-action-default => { root.finish-onboarding(); }
-                        clicked => { root.finish-onboarding(); }
+                        accessible-action-default => {
+                            if root.draft-user-name != "" { root.save-user-name(root.draft-user-name); }
+                            root.finish-onboarding();
+                        }
+                        clicked => {
+                            if root.draft-user-name != "" { root.save-user-name(root.draft-user-name); }
+                            root.finish-onboarding();
+                        }
                     }
                 }
             }
