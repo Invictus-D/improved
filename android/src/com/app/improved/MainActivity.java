@@ -68,7 +68,7 @@ public class MainActivity extends NativeActivity {
         return c.getSharedPreferences("device",0).getBoolean("lock",false);
     }
     private void cover() {
-        if (curtain != null || isFinishing()) return;
+        if (curtain != null || isFinishing() || isDestroyed()) return;
         getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
         curtain = new android.app.Dialog(this, android.R.style.Theme_Material_NoActionBar_Fullscreen);
         curtain.setCancelable(false);
@@ -120,25 +120,35 @@ public class MainActivity extends NativeActivity {
     private void unlock(boolean ok) {
         authenticating = false;
         if (!ok) { finish(); return; }
-        if (curtain != null) { curtain.dismiss(); curtain = null; }
+        if (curtain != null) {
+            if (!isFinishing() && !isDestroyed()) {
+                try { curtain.dismiss(); } catch (Exception ignored) {}
+            }
+            curtain = null;
+        }
     }
     @Override protected void onDestroy() {
-        if (curtain != null) curtain.dismiss();
+        permissionHandler.removeCallbacksAndMessages(null);
+        if (curtain != null) {
+            try { curtain.dismiss(); } catch (Exception ignored) {}
+            curtain = null;
+        }
+        if (isFinishing() && pendingRestoreHabitCount.getAndSet(-1) >= 0) {
+            finishImport(new File(getFilesDir(), "habits_v2.import"));
+        }
         super.onDestroy();
     }
-    private volatile int pendingLockPrompt = -1;
-    private volatile int pendingVibrationPrompt = -1;
+    private final java.util.concurrent.atomic.AtomicInteger pendingLockPrompt =
+            new java.util.concurrent.atomic.AtomicInteger(-1);
+    private final java.util.concurrent.atomic.AtomicInteger pendingVibrationPrompt =
+            new java.util.concurrent.atomic.AtomicInteger(-1);
 
     public int consumeLockPrompt() {
-        int v = pendingLockPrompt;
-        if (v >= 0) pendingLockPrompt = -1;
-        return v;
+        return pendingLockPrompt.getAndSet(-1);
     }
 
     public int consumeVibrationPrompt() {
-        int v = pendingVibrationPrompt;
-        if (v >= 0) pendingVibrationPrompt = -1;
-        return v;
+        return pendingVibrationPrompt.getAndSet(-1);
     }
 
     public void lockOptions() {
@@ -151,7 +161,7 @@ public class MainActivity extends NativeActivity {
                     return;
                 }
             }
-            pendingLockPrompt = enable ? 1 : 0;
+            pendingLockPrompt.set(enable ? 1 : 0);
         });
     }
 
@@ -179,7 +189,7 @@ public class MainActivity extends NativeActivity {
 
     public void vibrationOptions() {
         int cur = getSharedPreferences("device", 0).getInt("tick", 18);
-        pendingVibrationPrompt = (cur == 8 || cur == 18 || cur == 36) ? cur : 18;
+        pendingVibrationPrompt.set((cur == 8 || cur == 18 || cur == 36) ? cur : 18);
     }
 
     public void setVibrationDuration(int ms) {
@@ -188,11 +198,14 @@ public class MainActivity extends NativeActivity {
         vibrateTick();
     }
 
+    private static final int REQ_TEST_NOTIFICATIONS = 43;
+    private static final int NOTIF_TEST_ID = 2001;
+
     public void testReminder() {
         runOnUiThread(() -> {
             if (isFinishing() || isDestroyed()) return;
             if (needsNotificationPermission()) {
-                requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 43);
+                requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, REQ_TEST_NOTIFICATIONS);
                 Toast.makeText(this, "Allow notifications to test reminders", Toast.LENGTH_SHORT).show();
                 return;
             }
@@ -203,7 +216,7 @@ public class MainActivity extends NativeActivity {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
                 flags |= android.app.PendingIntent.FLAG_IMMUTABLE;
             }
-            android.app.PendingIntent contentIntent = android.app.PendingIntent.getActivity(this, 9999, launch, flags);
+            android.app.PendingIntent contentIntent = android.app.PendingIntent.getActivity(this, NOTIF_TEST_ID, launch, flags);
             android.app.Notification.Builder builder;
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 builder = new android.app.Notification.Builder(this, ReminderScheduler.CHANNEL_ID);
@@ -221,8 +234,12 @@ public class MainActivity extends NativeActivity {
                    .setAutoCancel(true);
             android.app.NotificationManager nm = (android.app.NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
             if (nm != null) {
-                nm.notify(9999, builder.build());
-                Toast.makeText(this, "Test notification sent", Toast.LENGTH_SHORT).show();
+                try {
+                    nm.notify(NOTIF_TEST_ID, builder.build());
+                    Toast.makeText(this, "Test notification sent", Toast.LENGTH_SHORT).show();
+                } catch (SecurityException ignored) {
+                    Toast.makeText(this, "Notification permission denied", Toast.LENGTH_SHORT).show();
+                }
             }
         });
     }
@@ -232,11 +249,13 @@ public class MainActivity extends NativeActivity {
         ".LauncherIndigo",
         ".LauncherDaylight"
     };
+    private static final java.util.concurrent.ExecutorService ICON_EXEC =
+            java.util.concurrent.Executors.newSingleThreadExecutor();
     public void setAppIcon(int index) {
         if (index < 0 || index >= ICON_ALIASES.length) return;
         final String pkg = getPackageName();
-        final android.content.pm.PackageManager pm = getPackageManager();
-        new Thread(() -> {
+        final android.content.pm.PackageManager pm = getApplicationContext().getPackageManager();
+        ICON_EXEC.execute(() -> {
             // Enable the target alias FIRST so the launcher never sees zero enabled aliases.
             android.content.ComponentName target = new android.content.ComponentName(pkg, pkg + ICON_ALIASES[index]);
             int enabled = android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_ENABLED;
@@ -251,7 +270,7 @@ public class MainActivity extends NativeActivity {
                     pm.setComponentEnabledSetting(cn, disabled, android.content.pm.PackageManager.DONT_KILL_APP);
                 }
             }
-        }).start();
+        });
     }
     public void refreshWidget() { HabitWidget.refresh(getApplicationContext()); }
     private static final java.util.concurrent.atomic.AtomicBoolean importing =
@@ -271,13 +290,15 @@ public class MainActivity extends NativeActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        new Handler(Looper.getMainLooper()).postDelayed(this::loadingPreview,350);
+        permissionHandler.postDelayed(this::loadingPreview, 350);
         if (locked(this)) cover();
-        File[] files = getCacheDir().listFiles();
-        if (files != null) for (File file : files) {
-            if (file.getName().startsWith("share-") && System.currentTimeMillis() - file.lastModified() > 86400000L) file.delete();
-        }
-        new Thread(this::maybeRunWeeklyAutoBackup, "auto-backup").start();
+        new Thread(() -> {
+            File[] files = getCacheDir().listFiles();
+            if (files != null) for (File file : files) {
+                if (file.getName().startsWith("share-") && System.currentTimeMillis() - file.lastModified() > 86400000L) file.delete();
+            }
+            maybeRunWeeklyAutoBackup();
+        }, "startup-housekeeping").start();
     }
 
     private static final int REQ_POST_NOTIFICATIONS = 42;
@@ -313,19 +334,18 @@ public class MainActivity extends NativeActivity {
         return am != null && !am.canScheduleExactAlarms();
     }
 
-    private volatile boolean pendingExactAlarmPrompt = false;
+    private final java.util.concurrent.atomic.AtomicBoolean pendingExactAlarmPrompt =
+            new java.util.concurrent.atomic.AtomicBoolean(false);
 
     public boolean consumeExactAlarmPrompt() {
-        if (!pendingExactAlarmPrompt) return false;
-        pendingExactAlarmPrompt = false;
-        return true;
+        return pendingExactAlarmPrompt.getAndSet(false);
     }
 
     private void maybeRequestExactAlarm() {
         if (isFinishing() || isDestroyed() || locked(this) || !needsExactAlarmPrompt()) return;
         SharedPreferences prefs = getSharedPreferences("habit_reminders_v4", Context.MODE_PRIVATE);
         prefs.edit().putBoolean(PREF_ASKED_EXACT_ALARM, true).apply();
-        pendingExactAlarmPrompt = true;
+        pendingExactAlarmPrompt.set(true);
     }
 
     public void openExactAlarmSettings() {
@@ -354,10 +374,12 @@ public class MainActivity extends NativeActivity {
     @Override
     public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
-        if (requestCode == REQ_POST_NOTIFICATIONS
-                && grantResults.length > 0
-                && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
-            maybeRequestExactAlarm();
+        if (grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+            if (requestCode == REQ_POST_NOTIFICATIONS) {
+                maybeRequestExactAlarm();
+            } else if (requestCode == REQ_TEST_NOTIFICATIONS) {
+                testReminder();
+            }
         }
     }
 
@@ -531,6 +553,7 @@ public class MainActivity extends NativeActivity {
             if (requestCode == REQ_EXPORT_TSV) {
                 try (InputStream in = new FileInputStream(new File(getFilesDir(), DATA_FILE));
                      OutputStream out = getContentResolver().openOutputStream(uri, "wt")) {
+                    if (out == null) throw new java.io.IOException("Could not open output stream");
                     copyStream(in, out);
                 } catch (Exception e) { message("Export failed"); return; }
                 getSharedPreferences("backup_prefs", MODE_PRIVATE).edit()
@@ -544,38 +567,50 @@ public class MainActivity extends NativeActivity {
                 File candidate = new File(getFilesDir(), "habits_v2.import");
                 try (InputStream in = getContentResolver().openInputStream(uri);
                      OutputStream out = new FileOutputStream(candidate)) {
+                    if (in == null) throw new java.io.IOException("Could not open input stream");
                     copyStream(in, out);
                 } catch (Exception e) {
                     finishImport(candidate);
                     message("Could not read backup (32 MB maximum)");
                     return;
                 }
-                int preview = HabitStore.run(this, HabitStore.PREVIEW, 0);
+                int preview;
+                try {
+                    preview = HabitStore.run(this, HabitStore.PREVIEW, 0);
+                } catch (Throwable t) {
+                    finishImport(candidate);
+                    message("Could not preview backup");
+                    return;
+                }
                 if (preview == 0) {
                     finishImport(candidate);
                     message("Invalid or incomplete backup. No changes made.");
                     return;
                 }
                 if (isFinishing() || isDestroyed()) { finishImport(candidate); return; }
-                pendingRestoreHabitCount = Math.max(0, preview - 1);
+                pendingRestoreHabitCount.set(Math.max(0, preview - 1));
             }
         }, "document-io").start();
     }
 
-    private volatile int pendingRestoreHabitCount = -1;
+    private final java.util.concurrent.atomic.AtomicInteger pendingRestoreHabitCount =
+            new java.util.concurrent.atomic.AtomicInteger(-1);
 
     public int consumeRestorePrompt() {
-        int count = pendingRestoreHabitCount;
-        if (count >= 0) pendingRestoreHabitCount = -1;
-        return count;
+        return pendingRestoreHabitCount.getAndSet(-1);
     }
 
     public void confirmRestoreBackup() {
         final File candidate = new File(getFilesDir(), "habits_v2.import");
         new Thread(() -> {
-            int result = HabitStore.run(this, HabitStore.RESTORE, 0);
-            finishImport(candidate);
-            if (result > 0) HabitWidget.refresh(getApplicationContext());
+            int result = 0;
+            try {
+                result = HabitStore.run(this, HabitStore.RESTORE, 0);
+                if (result > 0) HabitWidget.refresh(getApplicationContext());
+            } catch (Throwable ignored) {
+            } finally {
+                finishImport(candidate);
+            }
             message(result == 0 ? "Restore failed" : "Backup restored");
         }, "restore").start();
     }

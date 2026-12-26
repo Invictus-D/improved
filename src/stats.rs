@@ -698,12 +698,21 @@ fn insights(window: &MainWindow, state: &AppState, today: i64) {
     let end_month = if end_m == m {
         String::new()
     } else {
-        format!("{} ", MONTHS_SHORT[end_m as usize - 1])
+        format!(
+            "{} ",
+            MONTHS_SHORT
+                .get(end_m.saturating_sub(1) as usize)
+                .copied()
+                .unwrap_or("")
+        )
     };
     window.set_review_summary(
         format!(
             "{completed} / 3 prompts completed · {} {d}–{end_month}{end_d}",
-            MONTHS_SHORT[m as usize - 1]
+            MONTHS_SHORT
+                .get(m.saturating_sub(1) as usize)
+                .copied()
+                .unwrap_or("")
         )
         .into(),
     );

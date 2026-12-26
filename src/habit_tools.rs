@@ -217,7 +217,13 @@ pub(super) fn connect(window: &MainWindow, state: &Rc<RefCell<AppState>>) {
             .fold((0, 0), |(a, b), (done, due)| (a + done, b + due));
         let short = |day| {
             let (_, m, d) = format_epoch_day_parts(day);
-            format!("{} {d}", MONTHS_SHORT[m as usize - 1])
+            format!(
+                "{} {d}",
+                MONTHS_SHORT
+                    .get(m.saturating_sub(1) as usize)
+                    .copied()
+                    .unwrap_or("")
+            )
         };
         w.set_tool_title(format!("{} – {}", short(week), short(week + 6)).into());
         w.set_tool_hint(format!("{done}/{due} scheduled check-ins").into());

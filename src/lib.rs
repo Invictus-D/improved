@@ -781,6 +781,8 @@ fn sync_timeline(window: &MainWindow, state: &mut AppState) {
                     prev_time = eff_time.clone();
                     format_12h_inline(&eff_time).to_uppercase()
                 };
+                let rule = h.at(sel_day);
+                let tap_count = h.count_on(sel_day);
                 HabitItem {
                     color_id: if h.custom_icon >= 0 {
                         -1
@@ -790,13 +792,13 @@ fn sync_timeline(window: &MainWindow, state: &mut AppState) {
                     id: h.id,
                     title: SharedString::from(h.title.as_str()),
                     group_header: SharedString::from(group_header),
-                    completed: h.is_completed_today(sel_day),
+                    completed: tap_count >= rule.target,
                     skipped: h.is_skipped_on(sel_day),
-                    tap_count: h.count_on(sel_day),
-                    target_count: h.at(sel_day).target,
+                    tap_count,
+                    target_count: rule.target,
                     step_ring_path: SharedString::from(build_step_ring_path(
-                        h.count_on(sel_day),
-                        h.at(sel_day).target,
+                        tap_count,
+                        rule.target,
                     )),
                     show_now_marker: false,
                     show_now_after: false,
@@ -822,7 +824,7 @@ fn sync_timeline(window: &MainWindow, state: &mut AppState) {
                         pick_icon_id(&h.title, h.category)
                     },
                     is_last: idx + 1 == count,
-                    freq: h.at(sel_day).freq,
+                    freq: rule.freq,
                     water: h.water,
                     serving_ml: h.details.serving_ml.unwrap_or(250),
                     unit: if h.water {
@@ -1052,9 +1054,15 @@ fn sync_ui(window: &MainWindow, state: &mut AppState) {
         "Sunday",
     ][weekday_mon_index(sel_day)];
     window.set_today_date(
-        format!("{weekday} · {sel_d} {}", MONTHS_SHORT[sel_m as usize - 1])
-            .to_uppercase()
-            .into(),
+        format!(
+            "{weekday} · {sel_d} {}",
+            MONTHS_SHORT
+                .get(sel_m.saturating_sub(1) as usize)
+                .copied()
+                .unwrap_or("")
+        )
+        .to_uppercase()
+        .into(),
     );
     window.set_greeting(greeting(local_minutes()).into());
     window.set_user_name(SharedString::from(state.extra.user_name.as_str()));
@@ -1335,16 +1343,12 @@ fn android_main(app: slint::android::AndroidApp) {
                     st.last_backup_label = label;
                 }
             }
-            // An ordinary minute tick only moves the timeline marker. Avoid replacing
-            // note history, calendar and statistics models while the user is typing.
+            // Avoid replacing note history, calendar and statistics models while the user is typing.
             if !changed && st.last_today == today_epoch_day() && st.revision == version() {
                 if now != minute {
                     minute = now;
                     w.set_now_time_label(local_time_label().into());
                     w.set_greeting(greeting(local_minutes()).into());
-                    if st.selected_day == st.last_today && !st.group_by_slot {
-                        sync_timeline(&w, &mut st);
-                    }
                 }
                 return;
             }
@@ -1355,10 +1359,18 @@ fn android_main(app: slint::android::AndroidApp) {
                 call_void_method(st.android_app.as_ref(), "refreshAlarms")
             }
             if restored {
+                st.checkin_undo = None;
+                st.checkin_undo_timer = None;
                 w.set_show_undo(false);
+                w.set_show_checkin_undo(false);
                 w.set_show_edit(false);
                 w.set_show_note_modal(false);
                 w.set_show_habit_info(false);
+                w.set_show_restore_modal(false);
+                w.set_show_lock_modal(false);
+                w.set_show_vibration_modal(false);
+                w.set_show_exact_alarm_modal(false);
+                w.set_show_restore_defaults_modal(false);
                 w.set_habit_tool(0);
                 w.set_show_water_serving(false);
                 w.set_range_message("".into());
@@ -1459,6 +1471,8 @@ fn android_main(app: slint::android::AndroidApp) {
                     h.progress.remove(&t);
                     h.skipped.remove(&t);
                 }
+                st.checkin_undo = None;
+                st.checkin_undo_timer = None;
                 st.stats_dirty = true;
                 save_and_stamp(&mut st);
                 if st.haptics_enabled {
@@ -1466,6 +1480,7 @@ fn android_main(app: slint::android::AndroidApp) {
                 }
             }
             if let Some(w) = weak.upgrade() {
+                w.set_show_checkin_undo(false);
                 sync_ui(&w, &mut state.borrow_mut());
             }
         });
@@ -1481,6 +1496,8 @@ fn android_main(app: slint::android::AndroidApp) {
                 st.daily_notes.clear();
                 st.extra.options.weekly_reviews.clear();
                 st.note_undo = None;
+                st.checkin_undo = None;
+                st.checkin_undo_timer = None;
                 st.extra.options.drafts.clear();
                 st.extra.options.pins.clear();
                 st.selected_cal_day = 0;
@@ -2183,7 +2200,7 @@ fn android_main(app: slint::android::AndroidApp) {
                         .filter(|h| h.is_due_on(target_day))
                         .all(|h| h.is_completed_today(target_day));
                 if let Some(h) = st.habits.iter_mut().find(|h| h.id == id) {
-                    if h.status_on(today) != 0 {
+                    if h.status_on(today) != 0 || h.status_on(target_day) != 0 {
                         return;
                     }
                     let cur = h.count_on(target_day);
@@ -2571,9 +2588,9 @@ fn android_main(app: slint::android::AndroidApp) {
                         .trim()
                         .parse::<i32>()
                         .ok()
-                        .filter(|n| (1..=9999).contains(n) || *n == target)
+                        .filter(|n| (1..=10_000_000).contains(n) || *n == target)
                     else {
-                        form.set_field_error("Enter a goal from 1 to 9999 ml.".into());
+                        form.set_field_error("Enter a goal from 1 to 10000000 ml.".into());
                         return;
                     };
                     let Some(plan) = WaterPlan::parse(

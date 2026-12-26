@@ -18,8 +18,16 @@ public class BootReceiver extends BroadcastReceiver {
                 || Intent.ACTION_TIME_CHANGED.equals(action)
                 || Intent.ACTION_TIMEZONE_CHANGED.equals(action)
                 || exactChanged) {
-            ReminderScheduler.scheduleAll(context);
-            HabitWidget.refresh(context);
+            final Context appCtx = context.getApplicationContext();
+            final PendingResult pending = goAsync();
+            new Thread(() -> {
+                try {
+                    ReminderScheduler.scheduleAll(appCtx);
+                    HabitWidget.refreshSync(appCtx);
+                } finally {
+                    pending.finish();
+                }
+            }, "boot-reschedule").start();
         }
     }
 }

@@ -12,6 +12,8 @@ import android.widget.Toast;
 public class ReminderActionReceiver extends BroadcastReceiver {
     public static final String ACTION_MARK_DONE = "com.app.improved.ACTION_MARK_DONE";
     public static final String ACTION_SNOOZE_15M = "com.app.improved.ACTION_SNOOZE_15M";
+    private static final android.os.Handler MAIN_HANDLER =
+            new android.os.Handler(android.os.Looper.getMainLooper());
 
 
     @Override
@@ -45,7 +47,7 @@ public class ReminderActionReceiver extends BroadcastReceiver {
                 try {
                     boolean updated = HabitStore.runForDay(context, HabitStore.COMPLETE, key, day) > 0;
                     if (updated) HabitWidget.refreshSync(context);
-                    new android.os.Handler(android.os.Looper.getMainLooper()).post(() ->
+                    MAIN_HANDLER.post(() ->
                         Toast.makeText(context, updated ? "Progress saved" : "No progress changed", Toast.LENGTH_SHORT).show());
                 } finally {
                     pending.finish();

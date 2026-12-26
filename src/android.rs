@@ -405,6 +405,9 @@ pub(super) fn move_reminder(
                     return Err(e);
                 }
             };
+            if obj.is_null() {
+                return Ok(unavailable());
+            }
             let message = match env.cast_local::<jni::objects::JString>(obj) {
                 Ok(s) => s,
                 Err(e) => {
@@ -456,33 +459,7 @@ pub(super) fn consume_exact_alarm_prompt(_: Option<&()>) -> bool {
 
 #[cfg(target_os = "android")]
 pub(super) fn consume_restore_prompt(app: Option<&slint::android::AndroidApp>) -> i32 {
-    let Some(app) = app else { return -1 };
-    let vm_ptr = app.vm_as_ptr() as *mut jni::sys::JavaVM;
-    let act_ptr = app.activity_as_ptr() as jni::sys::jobject;
-    if vm_ptr.is_null() || act_ptr.is_null() {
-        return -1;
-    }
-    let vm = unsafe { jni::JavaVM::from_raw(vm_ptr) };
-    let out = vm.attach_current_thread(|env| -> jni::errors::Result<i32> {
-        env.with_local_frame(4, |env| -> jni::errors::Result<i32> {
-            let activity = std::mem::ManuallyDrop::new(unsafe {
-                jni::objects::JObject::from_raw(env, act_ptr)
-            });
-            match env.call_method(
-                &*activity,
-                jni::jni_str!("consumeRestorePrompt"),
-                jni::jni_sig!("()I"),
-                &[],
-            ) {
-                Ok(v) => v.i(),
-                Err(_) => {
-                    clear_jni_exception(env);
-                    Ok(-1)
-                }
-            }
-        })
-    });
-    out.unwrap_or(-1)
+    call_int_getter(app, jni::jni_str!("consumeRestorePrompt"))
 }
 
 #[cfg(not(target_os = "android"))]
@@ -555,7 +532,7 @@ pub(super) fn set_app_lock(app: Option<&slint::android::AndroidApp>, enable: boo
                     &*activity,
                     jni::jni_str!("setAppLock"),
                     jni::jni_sig!("(Z)V"),
-                    &[jni::objects::JValue::Bool(if enable { 1 } else { 0 })],
+                    &[jni::objects::JValue::Bool(enable)],
                 )
                 .is_err()
             {

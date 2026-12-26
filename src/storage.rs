@@ -514,7 +514,8 @@ pub(super) fn save_habits(
         return Err(io::Error::other("No more habit IDs available"));
     }
     let mut content = format!(
-        "#DARK\t{}\n#PREFS\t{}\t{}\t{}\t{}\t{}\t{}\n#ONBOARD\t{}\n#NAME\t{}\n#PREFS2\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\n",
+        "#VERSION\t6\t{}\n#DARK\t{}\n#PREFS\t{}\t{}\t{}\t{}\t{}\t{}\n#ONBOARD\t{}\n#NAME\t{}\n#PREFS2\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\n",
+        extra.high_water,
         if dark_mode { 1 } else { 0 },
         if haptics { 1 } else { 0 },
         if reminders { 1 } else { 0 },
@@ -534,7 +535,6 @@ pub(super) fn save_habits(
         if extra.daily_summary_enabled { 1 } else { 0 },
         extra.daily_summary_hour.clamp(0, 23),
     );
-    content.insert_str(0, &format!("#VERSION\t6\t{}\n", extra.high_water));
     let o = &extra.options;
     content.push_str(&format!(
         "#VIEW\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\n",
