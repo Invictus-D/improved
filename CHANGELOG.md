@@ -1,5 +1,34 @@
 # Changelog
 
+## Unreleased (revamped)
+
+### Added
+
+- **Dynamic App Icon Picker** (`Settings → Appearance → App icon`) with 4 icons (**Sunset**, **Emerald**, **Indigo**, **Daylight**), auto-synced accent colors, Android `<activity-alias>` switcher, and backward-compatible `#ICON` TSV record.
+- **Today Hero Ring & Glance Strip:** Enlarged `84px` Hero Progress Ring and quick 2-pill glance strip (`streak` + `mood`) on the Today screen.
+- **Weekly Review Progress Pill:** Live `x / 3` completion pill across the three reflection prompts.
+- **Exact Alarm Timing Setting & Themed Permission Modal:** Added `Exact alarm timing` entry in Notification settings and a themed in-app bottom sheet for Android exact-alarm permission instead of a plain system dialog.
+- **App Logo & README:** Added the Sunset Streak app logo, redesigned `README.md`, and credited Slint UI.
+
+### Changed
+
+- **Today / Homepage (Option 1):** Full-width habit cards with left-side circular check-in rings, Sunset-bordered active date pill, per-habit completion colors on `TimelineRow`, and cleaner default view without search/filter clutter.
+- **Slim Split-Pill Bottom Navbar:** Redesigned into a compact `50px` floating capsule pill (icon-only active highlight, crisp labels) paired with a detached circular `+` FAB.
+- **Stats Bento Analytics Studio (`Overview`, `Month`, `Trends`):**
+  - **Overview:** Enlarged hero ring (`116px`/`128px`) and taller Completion area/line chart (`144px`) to fill card space cleanly.
+  - **Month:** Auto-selects today's date on open/month change, renders completed habit dots in each habit's own color, and uses a darker, higher-contrast red for `"Missed"` status text.
+  - **Trends:** Shows all 52 weeks in the activity heatmap, Mood Flow line with colored nodes and `Avg` pill, and compact habit insights.
+- **Journal & Weekly Review:** Full-screen Journal view with glowing Mood Halo orb + 4-pill mood selector; Weekly Review redesigned into 3 color-coded prompt cards (**WINS**, **FRICTION**, **NEXT WEEK**).
+- **Default Accent & Vibrancy:** Set default accent to **Sunset Orange (`#f97316`)** and boosted palette vibrancy across habit colors.
+- **Milestone Toast:** Redesigned streak/completion celebration toast with Sunset/Amber gradient positioned at the top of the screen.
+- **Exact-Alarm Reminders Default On:** Enabled exact-alarm reminder scheduling by default for habit-time notifications.
+
+### Fixed
+
+- **Android Exact-Alarm & Permission Flow:** Properly cancelled `PendingIntent`s in `ReminderScheduler.cancelByReqCode`, cancelled `REQ_DAILY_SUMMARY` when summary is disabled, guarded `maybeRequestExactAlarm` / `permissionPromptRunnable` with `locked(this)`, and wired `openExactAlarmSettings()` safely.
+- **Habit Info Sheet Title:** Fixed `...` elision so the full habit name displays cleanly in `info-sheet`.
+- **Dynamic Icon Launch Crash:** Added `android.app.lib_name` metadata to all `<activity-alias>` entries, qualified `slint::android::AndroidApp`, and switched aliases safely on a background thread.
+
 ## 1.1.2 beta
 
 ### Changed
