@@ -752,39 +752,16 @@ fn reconcile(st: &AppState, habits: &[Habit]) {
 fn sync_timeline(window: &MainWindow, state: &mut AppState) {
     let today = today_epoch_day();
     let sel_day = state.selected_day;
-    // Build HabitItem vec with deduplicated timeline labels + live red time marker
-    let is_today_view = sel_day == today;
-    let now_mins = local_minutes();
+    // Build HabitItem vec with deduplicated timeline labels
     let mut build_items = |list: Vec<&Habit>| -> Vec<HabitItem> {
         let count = list.len();
         let mut prev_time = String::new();
         let mut prev_slot: i32 = -1;
-        let mut now_placed = false;
         let group_on = state.group_by_slot;
         list.into_iter()
             .enumerate()
             .map(|(idx, h)| {
                 let eff_time = effective_time_label(h);
-                let sort_m = time_sort_key(&eff_time);
-                let show_now_marker = if !state.extra.options.manual
-                    && !group_on
-                    && is_today_view
-                    && !now_placed
-                    && sort_m >= now_mins
-                {
-                    now_placed = true;
-                    true
-                } else {
-                    false
-                };
-                let show_now_after = !state.extra.options.manual
-                    && !group_on
-                    && is_today_view
-                    && !now_placed
-                    && idx + 1 == count;
-                if show_now_after {
-                    now_placed = true;
-                }
                 let group_header = if group_on && h.slot != prev_slot {
                     prev_slot = h.slot;
                     prev_time.clear();
@@ -819,8 +796,8 @@ fn sync_timeline(window: &MainWindow, state: &mut AppState) {
                         h.count_on(sel_day),
                         h.at(sel_day).target,
                     )),
-                    show_now_marker,
-                    show_now_after,
+                    show_now_marker: false,
+                    show_now_after: false,
                     streak: *state.streak_cache.entry(h.id).or_insert_with(|| {
                         h.current_streak_with_freeze(today, state.extra.streak_freeze)
                     }),
@@ -1319,6 +1296,11 @@ fn android_main(app: slint::android::AndroidApp) {
             if consume_exact_alarm_prompt(st.android_app.as_ref()) {
                 w.set_show_exact_alarm_modal(true);
             }
+            let restore_count = consume_restore_prompt(st.android_app.as_ref());
+            if restore_count >= 0 {
+                w.set_restore_habit_count(restore_count);
+                w.set_show_restore_modal(true);
+            }
             let tick = local_minutes();
             if tick == minute
                 && st.last_today == today_epoch_day()
@@ -1610,6 +1592,20 @@ fn android_main(app: slint::android::AndroidApp) {
         window.on_import_backup(move || {
             let st = state.borrow();
             call_void_method(st.android_app.as_ref(), "importBackupTsv");
+        });
+    }
+    {
+        let state = Rc::clone(&state);
+        window.on_confirm_restore_backup(move || {
+            let st = state.borrow();
+            call_void_method(st.android_app.as_ref(), "confirmRestoreBackup");
+        });
+    }
+    {
+        let state = Rc::clone(&state);
+        window.on_cancel_restore_backup(move || {
+            let st = state.borrow();
+            call_void_method(st.android_app.as_ref(), "cancelRestoreBackup");
         });
     }
 

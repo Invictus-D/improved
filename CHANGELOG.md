@@ -12,15 +12,15 @@
 
 ### Changed
 
-- **Today / Homepage (Option 1):** Full-width habit cards with left-side circular check-in rings, Sunset-bordered active date pill, per-habit completion colors on `TimelineRow`, and cleaner default view without search/filter clutter.
+- **Today / Homepage (Option 1):** Full-width habit cards with left-side circular check-in rings, Sunset-bordered active date pill, per-habit completion colors on `TimelineRow`, and cleaner default view without search/filter clutter or the timeline red now-line.
 - **Slim Split-Pill Bottom Navbar:** Redesigned into a compact `50px` floating capsule pill (icon-only active highlight, crisp labels) paired with a detached circular `+` FAB.
 - **Stats Bento Analytics Studio (`Overview`, `Month`, `Trends`):**
   - **Overview:** Enlarged hero ring (`116px`/`128px`) and taller Completion area/line chart (`144px`) to fill card space cleanly.
   - **Month:** Auto-selects today's date on open/month change, renders completed habit dots in each habit's own color, and uses a darker, higher-contrast red for `"Missed"` status text.
   - **Trends:** Shows all 52 weeks in the activity heatmap, Mood Flow line with colored nodes and `Avg` pill, and compact habit insights.
 - **Journal & Weekly Review:** Full-screen Journal view with glowing Mood Halo orb + 4-pill mood selector; Weekly Review redesigned into 3 color-coded prompt cards (**WINS**, **FRICTION**, **NEXT WEEK**).
-- **Default Accent & Vibrancy:** Set default accent to **Sunset Orange (`#f97316`)** and boosted palette vibrancy across habit colors.
-- **Milestone Toast:** Redesigned streak/completion celebration toast with Sunset/Amber gradient positioned at the top of the screen.
+- **Default Accent & Independent App Icon:** Set default accent to **Sunset Orange (`#f97316`)**, boosted palette vibrancy, and decoupled launcher icon selection from the app accent color.
+- **Milestone Toast & Backup Restore Sheet:** Redesigned streak/completion celebration toast with Sunset/Amber gradient at the top of the screen, and replaced the system backup restore `AlertDialog` with a themed in-app bottom sheet.
 - **Exact-Alarm Reminders Default On:** Enabled exact-alarm reminder scheduling by default for habit-time notifications.
 
 ### Fixed

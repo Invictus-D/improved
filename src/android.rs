@@ -66,6 +66,8 @@ pub(super) fn call_void_method(app: Option<&slint::android::AndroidApp>, method:
             jni::jni_str!("requestNotificationPermissionDelayed")
         }
         "openExactAlarmSettings" => jni::jni_str!("openExactAlarmSettings"),
+        "confirmRestoreBackup" => jni::jni_str!("confirmRestoreBackup"),
+        "cancelRestoreBackup" => jni::jni_str!("cancelRestoreBackup"),
         _ => return,
     };
     let vm = unsafe { jni::JavaVM::from_raw(vm_ptr) };
@@ -449,4 +451,40 @@ pub(super) fn consume_exact_alarm_prompt(app: Option<&slint::android::AndroidApp
 #[cfg(not(target_os = "android"))]
 pub(super) fn consume_exact_alarm_prompt(_: Option<&()>) -> bool {
     false
+}
+
+#[cfg(target_os = "android")]
+pub(super) fn consume_restore_prompt(app: Option<&slint::android::AndroidApp>) -> i32 {
+    let Some(app) = app else { return -1 };
+    let vm_ptr = app.vm_as_ptr() as *mut jni::sys::JavaVM;
+    let act_ptr = app.activity_as_ptr() as jni::sys::jobject;
+    if vm_ptr.is_null() || act_ptr.is_null() {
+        return -1;
+    }
+    let vm = unsafe { jni::JavaVM::from_raw(vm_ptr) };
+    let out = vm.attach_current_thread(|env| -> jni::errors::Result<i32> {
+        env.with_local_frame(4, |env| -> jni::errors::Result<i32> {
+            let activity = std::mem::ManuallyDrop::new(unsafe {
+                jni::objects::JObject::from_raw(env, act_ptr)
+            });
+            match env.call_method(
+                &*activity,
+                jni::jni_str!("consumeRestorePrompt"),
+                jni::jni_sig!("()I"),
+                &[],
+            ) {
+                Ok(v) => v.i(),
+                Err(_) => {
+                    clear_jni_exception(env);
+                    Ok(-1)
+                }
+            }
+        })
+    });
+    out.unwrap_or(-1)
+}
+
+#[cfg(not(target_os = "android"))]
+pub(super) fn consume_restore_prompt(_: Option<&()>) -> i32 {
+    -1
 }

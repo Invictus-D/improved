@@ -368,6 +368,10 @@ export component MainWindow inherits Window {
     in-out property <bool> show-privacy-modal: false;
     in-out property <bool> show-licenses-modal: false;
     in-out property <bool> show-exact-alarm-modal: false;
+    in-out property <bool> show-restore-modal: false;
+    in-out property <int> restore-habit-count: 0;
+    callback confirm-restore-backup();
+    callback cancel-restore-backup();
     in-out property <int> settings-page;
     property <length> dock-gap: Math.max(root.safe-area-insets.bottom + 8px, root.height < 500px ? 8px : 21px);
     property <bool> dock-hidden: root.nav-hidden || root.ime-open;
@@ -492,6 +496,11 @@ export component MainWindow inherits Window {
                     root.input-error-msg = "";
                     root.show-add = false;
                     back-scope.focus();
+                    return accept;
+                }
+                if (root.show-restore-modal) {
+                    root.show-restore-modal = false;
+                    root.cancel-restore-backup();
                     return accept;
                 }
                 if (root.show-exact-alarm-modal) {
@@ -1016,7 +1025,7 @@ export component MainWindow inherits Window {
                     }
                     if root.settings-page == 2 : Group {
                         heading: "App icon";
-                        Text { text: "Automatically matches the app accent color"; color: Theme.text-muted; font-size: 10px; font-weight: 500; }
+                        Text { text: "Choose your home screen launcher icon"; color: Theme.text-muted; font-size: 10px; font-weight: 500; }
                         HorizontalLayout {
                             height: 92px;
                             spacing: 10px;
@@ -4391,6 +4400,218 @@ export component MainWindow inherits Window {
                                 root.show-exact-alarm-modal = false;
                                 back-scope.focus();
                                 root.change-option("exact-alarm");
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if root.show-restore-modal : Rectangle {
+        x: 0;
+        y: 0;
+        width: parent.width;
+        height: parent.height;
+        background: #00000099;
+
+        TouchArea {
+            clicked => {
+                root.show-restore-modal = false;
+                back-scope.focus();
+                root.cancel-restore-backup();
+            }
+        }
+
+        Rectangle {
+            width: Math.min(parent.width, 520px);
+            x: (parent.width - self.width) / 2;
+            height: restore-sheet-col.preferred-height;
+            y: parent.height - self.height;
+            border-top-left-radius: 28px;
+            border-top-right-radius: 28px;
+            background: Theme.surface-modal;
+            border-width: 1px;
+            border-color: Theme.border;
+            clip: true;
+
+            TouchArea { clicked => { back-scope.focus(); } }
+
+            restore-sheet-col := VerticalLayout {
+                padding-left: 18px;
+                padding-right: 18px;
+                padding-top: 18px;
+                padding-bottom: Math.max(18px, root.safe-area-insets.bottom + 10px);
+                spacing: 14px;
+
+                HorizontalLayout {
+                    spacing: 12px;
+
+                    Rectangle {
+                        width: 44px;
+                        height: 44px;
+                        border-radius: 14px;
+                        background: Theme.accent-amber.with-alpha(root.dark-mode ? 0.22 : 0.16);
+                        border-width: 1px;
+                        border-color: Theme.accent-amber.with-alpha(0.45);
+
+                        Path {
+                            x: 11px;
+                            y: 11px;
+                            width: 22px;
+                            height: 22px;
+                            viewbox-x: 0;
+                            viewbox-y: 0;
+                            viewbox-width: 24;
+                            viewbox-height: 24;
+                            commands: "M 3 12 A 9 9 0 1 0 9 3.8 M 3 4 V 10 H 9 M 12 7 V 12 L 15.5 14";
+                            stroke: Theme.accent-amber;
+                            stroke-width: 2.1px;
+                            stroke-line-cap: round;
+                            stroke-line-join: round;
+                            fill: transparent;
+                        }
+                    }
+
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        min-width: 0px;
+                        alignment: center;
+                        spacing: 2px;
+                        Text {
+                            text: "Restore backup?";
+                            color: Theme.text-primary;
+                            font-size: 18px;
+                            font-weight: 700;
+                            overflow: elide;
+                        }
+                        Text {
+                            text: root.restore-habit-count + (root.restore-habit-count == 1 ? " habit ready to import" : " habits ready to import");
+                            color: Theme.accent-amber;
+                            font-size: 11px;
+                            font-weight: 700;
+                            overflow: elide;
+                        }
+                    }
+
+                    Rectangle {
+                        width: 34px;
+                        height: 34px;
+                        y: 5px;
+                        border-radius: 17px;
+                        background: restore-x-touch.pressed ? Theme.border : Theme.surface-muted;
+                        border-width: 1px;
+                        border-color: Theme.border;
+                        Path {
+                            width: 14px; height: 14px; x: 10px; y: 10px;
+                            viewbox-x: 0; viewbox-y: 0; viewbox-width: 24; viewbox-height: 24;
+                            commands: "M 6 6 L 18 18 M 18 6 L 6 18";
+                            stroke: Theme.text-primary;
+                            stroke-width: 2.3px;
+                            stroke-line-cap: round;
+                            fill: transparent;
+                        }
+                        restore-x-touch := TouchArea {
+                            accessible-role: button;
+                            accessible-label: "Close restore backup prompt";
+                            accessible-action-default => {
+                                root.show-restore-modal = false;
+                                back-scope.focus();
+                                root.cancel-restore-backup();
+                            }
+                            clicked => {
+                                root.show-restore-modal = false;
+                                back-scope.focus();
+                                root.cancel-restore-backup();
+                            }
+                        }
+                    }
+                }
+
+                Rectangle {
+                    height: restore-info-col.preferred-height;
+                    border-radius: 16px;
+                    background: Theme.surface-muted;
+                    border-width: 1px;
+                    border-color: Theme.border;
+
+                    restore-info-col := VerticalLayout {
+                        padding: 12px;
+                        spacing: 6px;
+                        Text {
+                            text: "• Restores " + root.restore-habit-count + (root.restore-habit-count == 1 ? " habit" : " habits") + " from the selected TSV backup.";
+                            color: Theme.text-secondary;
+                            font-size: Theme.large ? 13.5px : 12px;
+                            wrap: word-wrap;
+                        }
+                        Text {
+                            text: "• Replaces all current habit history, journal notes, and settings.";
+                            color: root.dark-mode ? #fca5a5 : #991b1b;
+                            font-size: Theme.large ? 13.5px : 12px;
+                            font-weight: 600;
+                            wrap: word-wrap;
+                        }
+                    }
+                }
+
+                HorizontalLayout {
+                    spacing: 10px;
+
+                    Rectangle {
+                        horizontal-stretch: 1;
+                        height: 46px;
+                        border-radius: 23px;
+                        background: restore-cancel-touch.pressed ? Theme.border : Theme.surface-muted;
+                        border-width: 1px;
+                        border-color: Theme.border;
+                        Text {
+                            text: "Cancel";
+                            color: Theme.text-secondary;
+                            font-size: Theme.large ? 14px + 1px : 13.5px;
+                            font-weight: 700;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                        restore-cancel-touch := TouchArea {
+                            accessible-role: button;
+                            accessible-label: "Cancel backup restore";
+                            accessible-action-default => {
+                                root.show-restore-modal = false;
+                                back-scope.focus();
+                                root.cancel-restore-backup();
+                            }
+                            clicked => {
+                                root.show-restore-modal = false;
+                                back-scope.focus();
+                                root.cancel-restore-backup();
+                            }
+                        }
+                    }
+
+                    Rectangle {
+                        horizontal-stretch: 1.5;
+                        height: 46px;
+                        border-radius: 23px;
+                        background: restore-confirm-touch.pressed ? Theme.accent.darker(10%) : Theme.accent;
+                        Text {
+                            text: "Restore Backup";
+                            color: Theme.on-accent;
+                            font-size: Theme.large ? 14px + 1px : 13.5px;
+                            font-weight: 800;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                        restore-confirm-touch := TouchArea {
+                            accessible-role: button;
+                            accessible-label: "Restore backup";
+                            accessible-action-default => {
+                                root.show-restore-modal = false;
+                                back-scope.focus();
+                                root.confirm-restore-backup();
+                            }
+                            clicked => {
+                                root.show-restore-modal = false;
+                                back-scope.focus();
+                                root.confirm-restore-backup();
                             }
                         }
                     }

@@ -481,30 +481,32 @@ public class MainActivity extends NativeActivity {
                     message("Invalid or incomplete backup. No changes made.");
                     return;
                 }
-                runOnUiThread(() -> {
-                    if (isFinishing() || isDestroyed()) { finishImport(candidate); return; }
-                    java.util.concurrent.atomic.AtomicBoolean startedRestore =
-                            new java.util.concurrent.atomic.AtomicBoolean(false);
-                    AlertDialog dialog = new AlertDialog.Builder(this).setTitle("Replace current data?")
-                        .setMessage("Restore " + (preview - 1) + " habits and replace all current history, notes and settings?")
-                        .setNegativeButton("Cancel", (d, i) -> finishImport(candidate))
-                        .setOnCancelListener(d -> finishImport(candidate))
-                        .setPositiveButton("Restore", (d, i) -> {
-                            startedRestore.set(true);
-                            new Thread(() -> {
-                                int result = HabitStore.run(this, HabitStore.RESTORE, 0);
-                                finishImport(candidate);
-                                if (result > 0) HabitWidget.refresh(getApplicationContext());
-                                message(result == 0 ? "Restore failed" : "Backup restored");
-                            }, "restore").start();
-                        }).create();
-                    dialog.setOnDismissListener(d -> {
-                        if (!startedRestore.get()) finishImport(candidate);
-                    });
-                    dialog.show();
-                });
+                if (isFinishing() || isDestroyed()) { finishImport(candidate); return; }
+                pendingRestoreHabitCount = Math.max(0, preview - 1);
             }
         }, "document-io").start();
+    }
+
+    private volatile int pendingRestoreHabitCount = -1;
+
+    public int consumeRestorePrompt() {
+        int count = pendingRestoreHabitCount;
+        if (count >= 0) pendingRestoreHabitCount = -1;
+        return count;
+    }
+
+    public void confirmRestoreBackup() {
+        final File candidate = new File(getFilesDir(), "habits_v2.import");
+        new Thread(() -> {
+            int result = HabitStore.run(this, HabitStore.RESTORE, 0);
+            finishImport(candidate);
+            if (result > 0) HabitWidget.refresh(getApplicationContext());
+            message(result == 0 ? "Restore failed" : "Backup restored");
+        }, "restore").start();
+    }
+
+    public void cancelRestoreBackup() {
+        finishImport(new File(getFilesDir(), "habits_v2.import"));
     }
 
     private static void copyStream(InputStream in, OutputStream out) throws Exception {
