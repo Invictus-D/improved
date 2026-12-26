@@ -572,6 +572,7 @@ export component MainWindow inherits Window {
 
             VerticalLayout {
                 horizontal-stretch: 1;
+                min-width: 0px;
                 alignment: center;
                 spacing: 0px;
                 if !root.show-settings && !root.show-stats && root.height >= 530px : Text {
@@ -626,6 +627,7 @@ export component MainWindow inherits Window {
             if !root.show-settings && !root.show-stats && root.height >= 530px : hero-ring := Rectangle {
                 width: 84px;
                 height: 84px;
+                horizontal-stretch: 0;
                 background: transparent;
                 property <int> pct: root.selected-total > 0
                     ? Math.min(100, Math.round(root.selected-done-count * 100 / root.selected-total))
@@ -660,9 +662,13 @@ export component MainWindow inherits Window {
                     fill: transparent;
                 }
                 Text {
+                    x: 0;
+                    y: 0;
+                    width: parent.width;
+                    height: parent.height;
                     text: hero-ring.pct + "%";
                     color: Theme.text-primary;
-                    font-size: 17px;
+                    font-size: hero-ring.pct >= 100 ? 15px : 17px;
                     font-weight: 800;
                     horizontal-alignment: center;
                     vertical-alignment: center;
