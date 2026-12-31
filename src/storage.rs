@@ -185,6 +185,9 @@ fn parse(text: &str, today: i64) -> Option<Snapshot> {
                 o.collapse = flag(collapse)?;
                 o.accent = number(accent, 0, 5)?;
             }
+            ["#ICON", icon] => {
+                extra.options.app_icon = number(icon, 0, 3)?;
+            }
             ["#PIN", d] => {
                 if !extra.options.pins.insert(date(d)?) {
                     return None;
@@ -511,7 +514,8 @@ pub(super) fn save_habits(
         return Err(io::Error::other("No more habit IDs available"));
     }
     let mut content = format!(
-        "#DARK\t{}\n#PREFS\t{}\t{}\t{}\t{}\t{}\t{}\n#ONBOARD\t{}\n#NAME\t{}\n#PREFS2\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\n",
+        "#VERSION\t6\t{}\n#DARK\t{}\n#PREFS\t{}\t{}\t{}\t{}\t{}\t{}\n#ONBOARD\t{}\n#NAME\t{}\n#PREFS2\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\n",
+        extra.high_water,
         if dark_mode { 1 } else { 0 },
         if haptics { 1 } else { 0 },
         if reminders { 1 } else { 0 },
@@ -531,7 +535,6 @@ pub(super) fn save_habits(
         if extra.daily_summary_enabled { 1 } else { 0 },
         extra.daily_summary_hour.clamp(0, 23),
     );
-    content.insert_str(0, &format!("#VERSION\t6\t{}\n", extra.high_water));
     let o = &extra.options;
     content.push_str(&format!(
         "#VIEW\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\n",
@@ -544,6 +547,9 @@ pub(super) fn save_habits(
         o.collapse as u8,
         o.accent
     ));
+    if o.app_icon != 0 {
+        content.push_str(&format!("#ICON\t{}\n", o.app_icon.clamp(0, 3)));
+    }
     for d in &o.pins {
         content.push_str(&format!("#PIN\t{d}\n"));
     }

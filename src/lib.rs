@@ -13,7 +13,7 @@ static LOCAL_TZ_OFFSET_SECS: AtomicI64 = AtomicI64::new(19_800);
 
 slint::include_modules!();
 
-const CATEGORIES: [&str; 5] = ["HEALTH", "STUDY", "WORK", "MIND", "GENERAL"];
+const CATEGORIES: [&str; 5] = ["Health", "Study", "Work", "Mind", "General"];
 const SLOTS: [&str; 4] = ["MORNING", "AFTERNOON", "EVENING", "ANYTIME"];
 const FREQS: [&str; 6] = [
     "DAILY", "WEEKDAYS", "3X / WK", "CUSTOM", "INTERVAL", "MONTHLY",
@@ -41,6 +41,7 @@ struct Options {
     manual: bool,
     collapse: bool,
     accent: i32,
+    app_icon: i32,
     pins: BTreeSet<i64>,
     drafts: BTreeMap<i64, (i32, String)>,
     weekly_reviews: BTreeMap<i64, [String; 3]>,
@@ -168,6 +169,8 @@ struct AppState {
     save_path: Option<PathBuf>,
     toast_timer: Option<Timer>,
     milestone_timer: Option<Timer>,
+    checkin_undo: Option<(i32, i64, Option<i32>, bool)>,
+    checkin_undo_timer: Option<Timer>,
     input_error_timer: Option<Timer>,
     #[cfg(target_os = "android")]
     android_app: Option<slint::android::AndroidApp>,
@@ -751,39 +754,16 @@ fn reconcile(st: &AppState, habits: &[Habit]) {
 fn sync_timeline(window: &MainWindow, state: &mut AppState) {
     let today = today_epoch_day();
     let sel_day = state.selected_day;
-    // Build HabitItem vec with deduplicated timeline labels + live red time marker
-    let is_today_view = sel_day == today;
-    let now_mins = local_minutes();
+    // Build HabitItem vec with deduplicated timeline labels
     let mut build_items = |list: Vec<&Habit>| -> Vec<HabitItem> {
         let count = list.len();
         let mut prev_time = String::new();
         let mut prev_slot: i32 = -1;
-        let mut now_placed = false;
         let group_on = state.group_by_slot;
         list.into_iter()
             .enumerate()
             .map(|(idx, h)| {
                 let eff_time = effective_time_label(h);
-                let sort_m = time_sort_key(&eff_time);
-                let show_now_marker = if !state.extra.options.manual
-                    && !group_on
-                    && is_today_view
-                    && !now_placed
-                    && sort_m >= now_mins
-                {
-                    now_placed = true;
-                    true
-                } else {
-                    false
-                };
-                let show_now_after = !state.extra.options.manual
-                    && !group_on
-                    && is_today_view
-                    && !now_placed
-                    && idx + 1 == count;
-                if show_now_after {
-                    now_placed = true;
-                }
                 let group_header = if group_on && h.slot != prev_slot {
                     prev_slot = h.slot;
                     prev_time.clear();
@@ -799,8 +779,10 @@ fn sync_timeline(window: &MainWindow, state: &mut AppState) {
                     String::new()
                 } else {
                     prev_time = eff_time.clone();
-                    format_12h_label(&eff_time)
+                    format_12h_inline(&eff_time).to_uppercase()
                 };
+                let rule = h.at(sel_day);
+                let tap_count = h.count_on(sel_day);
                 HabitItem {
                     color_id: if h.custom_icon >= 0 {
                         -1
@@ -810,16 +792,16 @@ fn sync_timeline(window: &MainWindow, state: &mut AppState) {
                     id: h.id,
                     title: SharedString::from(h.title.as_str()),
                     group_header: SharedString::from(group_header),
-                    completed: h.is_completed_today(sel_day),
+                    completed: tap_count >= rule.target,
                     skipped: h.is_skipped_on(sel_day),
-                    tap_count: h.count_on(sel_day),
-                    target_count: h.at(sel_day).target,
+                    tap_count,
+                    target_count: rule.target,
                     step_ring_path: SharedString::from(build_step_ring_path(
-                        h.count_on(sel_day),
-                        h.at(sel_day).target,
+                        tap_count,
+                        rule.target,
                     )),
-                    show_now_marker,
-                    show_now_after,
+                    show_now_marker: false,
+                    show_now_after: false,
                     streak: *state.streak_cache.entry(h.id).or_insert_with(|| {
                         h.current_streak_with_freeze(today, state.extra.streak_freeze)
                     }),
@@ -842,7 +824,7 @@ fn sync_timeline(window: &MainWindow, state: &mut AppState) {
                         pick_icon_id(&h.title, h.category)
                     },
                     is_last: idx + 1 == count,
-                    freq: h.at(sel_day).freq,
+                    freq: rule.freq,
                     water: h.water,
                     serving_ml: h.details.serving_ml.unwrap_or(250),
                     unit: if h.water {
@@ -941,6 +923,12 @@ fn sync_timeline(window: &MainWindow, state: &mut AppState) {
         window.set_habits(ModelRc::new(VecModel::from(rows)));
     }
 }
+// Keep the same seven dates visible while switching between nearby entries.
+fn journal_days(active: i64, today: i64) -> std::ops::RangeInclusive<i64> {
+    let end = today - (today - active).max(0) / 7 * 7;
+    end - 6..=end
+}
+
 fn sync_reflections(window: &MainWindow, state: &AppState) {
     let today = today_epoch_day();
     let sel_day = state.selected_day;
@@ -949,17 +937,38 @@ fn sync_reflections(window: &MainWindow, state: &AppState) {
     } else {
         sel_day
     };
-    let active_note_prefix = if active_note_day == today {
-        "Today · "
+    let (year, month, _) = format_epoch_day_parts(active_note_day);
+    window.set_note_edit_date_label(if active_note_day == today {
+        "TODAY".into()
     } else {
-        ""
-    };
-    window.set_note_edit_date_label(SharedString::from(format!(
-        "{active_note_prefix}{}",
-        format_short_date(active_note_day)
-    )));
+        format_short_date(active_note_day).into()
+    });
+    window.set_journal_month(format!("{} {year}", MONTHS[month as usize - 1]).into());
+    window.set_journal_today(format_epoch_day(today).into());
+    window.set_journal_selected(format_epoch_day(active_note_day).into());
+    let week = journal_days(active_note_day, today)
+        .map(|day| {
+            let mood = state
+                .extra
+                .options
+                .drafts
+                .get(&day)
+                .or_else(|| state.daily_notes.get(&day))
+                .map_or(0, |entry| entry.0);
+            JournalDay {
+                date: format_epoch_day(day).into(),
+                letter: day_initial(day).into(),
+                number: format_epoch_day_parts(day).2.to_string().into(),
+                mood,
+            }
+        })
+        .collect::<Vec<_>>();
+    window.set_journal_week(ModelRc::new(VecModel::from(week)));
 
     let query = window.get_note_query().trim().to_lowercase();
+    let start = days_from_civil(year, month, 1);
+    let end = start + days_in_month(year, month) as i64;
+    window.set_journal_count(state.daily_notes.range(start..end).count() as i32);
     let mut note_history: Vec<NoteHistoryItem> = state
         .daily_notes
         .iter()
@@ -974,13 +983,7 @@ fn sync_reflections(window: &MainWindow, state: &AppState) {
         .map(|(&day, (m, text))| NoteHistoryItem {
             pinned: state.extra.options.pins.contains(&day),
             day_str: SharedString::from(format_epoch_day(day)),
-            date_label: SharedString::from(if day == today {
-                format!("Today · {}", format_short_date(day))
-            } else if day == today - 1 {
-                format!("Yesterday · {}", format_short_date(day))
-            } else {
-                format_short_date(day)
-            }),
+            date_label: format_short_date(day).into(),
             mood: *m,
             mood_label: SharedString::from(if *m > 0 { mood_name(*m) } else { "Note" }),
             note: SharedString::from(text.as_str()),
@@ -990,6 +993,40 @@ fn sync_reflections(window: &MainWindow, state: &AppState) {
     note_history.sort_by_key(|i| !i.pinned);
     window.set_note_history(ModelRc::new(VecModel::from(note_history)));
 }
+fn greeting(minutes: i32) -> &'static str {
+    match minutes {
+        0..=719 => "Good morning",
+        720..=1019 => "Good afternoon",
+        _ => "Good evening",
+    }
+}
+
+/// The detail calendar shares the Stats rules for weekly and monthly quotas.
+fn habit_info_days(habit: &Habit, today: i64) -> Vec<HabitInfoDay> {
+    (today - 29..=today)
+        .map(|day| {
+            let status = if habit.is_skipped_on(day) {
+                2
+            } else if habit.is_completed_today(day) {
+                3
+            } else if !habit.is_due_on(day) {
+                0
+            } else if day == today {
+                4
+            } else if stats::habit_day_status(std::slice::from_ref(habit), day, today).1 > 0 {
+                1
+            } else {
+                2
+            };
+            HabitInfoDay {
+                day_num: format_epoch_day_parts(day).2.to_string().into(),
+                status,
+                is_today: day == today,
+            }
+        })
+        .collect()
+}
+
 fn sync_ui(window: &MainWindow, state: &mut AppState) {
     sync_options(window, state);
     window.set_save_error(state.unsaved || state.blocked);
@@ -1002,28 +1039,32 @@ fn sync_ui(window: &MainWindow, state: &mut AppState) {
     }
     let today = today_epoch_day();
     let sel_day = state.selected_day;
-    let (sel_y, sel_m, _sel_d) = format_epoch_day_parts(sel_day);
+    let (sel_y, sel_m, sel_d) = format_epoch_day_parts(sel_day);
     let sel_month_name = MONTHS
         .get((sel_m.saturating_sub(1)) as usize)
         .copied()
         .unwrap_or("Month");
-    window.set_today_date(SharedString::from(if sel_day == today {
-        let name = state.extra.user_name.trim();
-        if name.is_empty() {
-            "Today".to_string()
-        } else {
-            format!(
-                "{}, {name}",
-                match local_minutes() {
-                    0..=719 => "Morning",
-                    720..=1019 => "Afternoon",
-                    _ => "Evening",
-                }
-            )
-        }
-    } else {
-        format!("{sel_month_name} {sel_y}")
-    }));
+    let weekday = [
+        "Monday",
+        "Tuesday",
+        "Wednesday",
+        "Thursday",
+        "Friday",
+        "Saturday",
+        "Sunday",
+    ][weekday_mon_index(sel_day)];
+    window.set_today_date(
+        format!(
+            "{weekday} · {sel_d} {}",
+            MONTHS_SHORT
+                .get(sel_m.saturating_sub(1) as usize)
+                .copied()
+                .unwrap_or("")
+        )
+        .to_uppercase()
+        .into(),
+    );
+    window.set_greeting(greeting(local_minutes()).into());
     window.set_user_name(SharedString::from(state.extra.user_name.as_str()));
     window.set_default_tab(state.extra.default_tab);
     window.set_week_start_sun(state.extra.week_start_sun);
@@ -1043,7 +1084,7 @@ fn sync_ui(window: &MainWindow, state: &mut AppState) {
         state.extra.daily_summary_hour
     ))));
     window.set_last_backup_label(SharedString::from(state.last_backup_label.as_str()));
-    window.set_selected_date_sub(SharedString::from(format_short_date(sel_day)));
+    window.set_selected_date_sub(SharedString::from(format!("{sel_month_name} {sel_y}")));
     window.set_manual_dark(state.dark_mode);
     window.set_active_filter(state.active_filter);
     window.set_category_filter(state.category_filter);
@@ -1183,7 +1224,7 @@ fn android_main(app: slint::android::AndroidApp) {
         graph_days: 7,
         selected_day: today,
         last_today: today,
-        selected_cal_day: 0,
+        selected_cal_day: today,
         note_edit_day: 0,
         cal_year,
         cal_month,
@@ -1208,6 +1249,8 @@ fn android_main(app: slint::android::AndroidApp) {
         save_path,
         toast_timer: None,
         milestone_timer: None,
+        checkin_undo: None,
+        checkin_undo_timer: None,
         input_error_timer: None,
         android_app: Some(app_handle),
     }));
@@ -1220,7 +1263,9 @@ fn android_main(app: slint::android::AndroidApp) {
             if !st.save_path.as_ref().is_some_and(|p| p.exists()) {
                 save_and_stamp(&mut st);
             }
-            reconcile(&st, &st.habits);
+            if st.onboarding_done {
+                reconcile(&st, &st.habits);
+            }
         }
     }
     drop(startup_lock);
@@ -1260,6 +1305,24 @@ fn android_main(app: slint::android::AndroidApp) {
                 w.set_save_error(true);
                 call_void_method(st.android_app.as_ref(), "saveFailed");
             }
+            if consume_exact_alarm_prompt(st.android_app.as_ref()) {
+                w.set_show_exact_alarm_modal(true);
+            }
+            let restore_count = consume_restore_prompt(st.android_app.as_ref());
+            if restore_count >= 0 {
+                w.set_restore_habit_count(restore_count);
+                w.set_show_restore_modal(true);
+            }
+            let lock_mode = consume_lock_prompt(st.android_app.as_ref());
+            if lock_mode >= 0 {
+                w.set_lock_modal_enable(lock_mode == 1);
+                w.set_show_lock_modal(true);
+            }
+            let vib_ms = consume_vibration_prompt(st.android_app.as_ref());
+            if vib_ms >= 0 {
+                w.set_vibration_ms(vib_ms);
+                w.set_show_vibration_modal(true);
+            }
             let tick = local_minutes();
             if tick == minute
                 && st.last_today == today_epoch_day()
@@ -1280,15 +1343,12 @@ fn android_main(app: slint::android::AndroidApp) {
                     st.last_backup_label = label;
                 }
             }
-            // An ordinary minute tick only moves the timeline marker. Avoid replacing
-            // note history, calendar and statistics models while the user is typing.
+            // Avoid replacing note history, calendar and statistics models while the user is typing.
             if !changed && st.last_today == today_epoch_day() && st.revision == version() {
                 if now != minute {
                     minute = now;
                     w.set_now_time_label(local_time_label().into());
-                    if st.selected_day == st.last_today && !st.group_by_slot {
-                        sync_timeline(&w, &mut st);
-                    }
+                    w.set_greeting(greeting(local_minutes()).into());
                 }
                 return;
             }
@@ -1299,10 +1359,18 @@ fn android_main(app: slint::android::AndroidApp) {
                 call_void_method(st.android_app.as_ref(), "refreshAlarms")
             }
             if restored {
+                st.checkin_undo = None;
+                st.checkin_undo_timer = None;
                 w.set_show_undo(false);
+                w.set_show_checkin_undo(false);
                 w.set_show_edit(false);
                 w.set_show_note_modal(false);
                 w.set_show_habit_info(false);
+                w.set_show_restore_modal(false);
+                w.set_show_lock_modal(false);
+                w.set_show_vibration_modal(false);
+                w.set_show_exact_alarm_modal(false);
+                w.set_show_restore_defaults_modal(false);
                 w.set_habit_tool(0);
                 w.set_show_water_serving(false);
                 w.set_range_message("".into());
@@ -1326,6 +1394,7 @@ fn android_main(app: slint::android::AndroidApp) {
                 st.onboarding_done = true;
                 let app_ref = st.android_app.clone();
                 let saved = save_and_stamp(&mut st);
+                reconcile(&st, &st.habits);
                 call_void_method(app_ref.as_ref(), "requestNotificationPermissionDelayed");
                 saved
             };
@@ -1402,6 +1471,8 @@ fn android_main(app: slint::android::AndroidApp) {
                     h.progress.remove(&t);
                     h.skipped.remove(&t);
                 }
+                st.checkin_undo = None;
+                st.checkin_undo_timer = None;
                 st.stats_dirty = true;
                 save_and_stamp(&mut st);
                 if st.haptics_enabled {
@@ -1409,6 +1480,7 @@ fn android_main(app: slint::android::AndroidApp) {
                 }
             }
             if let Some(w) = weak.upgrade() {
+                w.set_show_checkin_undo(false);
                 sync_ui(&w, &mut state.borrow_mut());
             }
         });
@@ -1424,6 +1496,8 @@ fn android_main(app: slint::android::AndroidApp) {
                 st.daily_notes.clear();
                 st.extra.options.weekly_reviews.clear();
                 st.note_undo = None;
+                st.checkin_undo = None;
+                st.checkin_undo_timer = None;
                 st.extra.options.drafts.clear();
                 st.extra.options.pins.clear();
                 st.selected_cal_day = 0;
@@ -1551,6 +1625,65 @@ fn android_main(app: slint::android::AndroidApp) {
             call_void_method(st.android_app.as_ref(), "importBackupTsv");
         });
     }
+    {
+        let state = Rc::clone(&state);
+        window.on_confirm_restore_backup(move || {
+            let st = state.borrow();
+            call_void_method(st.android_app.as_ref(), "confirmRestoreBackup");
+        });
+    }
+    {
+        let state = Rc::clone(&state);
+        window.on_cancel_restore_backup(move || {
+            let st = state.borrow();
+            call_void_method(st.android_app.as_ref(), "cancelRestoreBackup");
+        });
+    }
+    {
+        let state = Rc::clone(&state);
+        window.on_set_app_lock(move |enable| {
+            let st = state.borrow();
+            set_app_lock(st.android_app.as_ref(), enable);
+        });
+    }
+    {
+        let state = Rc::clone(&state);
+        window.on_set_vibration_duration(move |ms| {
+            let st = state.borrow();
+            set_vibration_duration(st.android_app.as_ref(), ms);
+        });
+    }
+    {
+        let state = Rc::clone(&state);
+        let weak = window.as_weak();
+        window.on_undo_checkin(move || {
+            let Some(w) = weak.upgrade() else { return };
+            let mut st = state.borrow_mut();
+            let _tx = begin_change(&mut st);
+            if let Some((id, day, prev_prog, was_skipped)) = st.checkin_undo.take() {
+                if let Some(h) = st.habits.iter_mut().find(|h| h.id == id) {
+                    if let Some(p) = prev_prog {
+                        h.progress.insert(day, p);
+                    } else {
+                        h.progress.remove(&day);
+                    }
+                    if was_skipped {
+                        h.skipped.insert(day);
+                    } else {
+                        h.skipped.remove(&day);
+                    }
+                    st.stats_dirty = true;
+                    st.streak_cache.remove(&id);
+                    if queue_save(&mut st) {
+                        call_void_method(st.android_app.as_ref(), "refreshWidget");
+                    }
+                }
+            }
+            st.checkin_undo_timer = None;
+            w.set_show_checkin_undo(false);
+            sync_ui(&w, &mut st);
+        });
+    }
 
     // Refresh Stats models lazily whenever user switches to the Stats tab
     {
@@ -1560,6 +1693,11 @@ fn android_main(app: slint::android::AndroidApp) {
             {
                 let mut st = state.borrow_mut();
                 let _transaction = begin_change(&mut st);
+                let today = today_epoch_day();
+                let (y, m, _) = format_epoch_day_parts(today);
+                if st.selected_cal_day == 0 && st.cal_year == y && st.cal_month == m {
+                    st.selected_cal_day = today;
+                }
             }
             if let Some(w) = weak.upgrade() {
                 sync_ui(&w, &mut state.borrow_mut());
@@ -1653,9 +1791,15 @@ fn android_main(app: slint::android::AndroidApp) {
             } else {
                 st.cal_month -= 1;
             }
-            st.selected_cal_day = 0;
+            let today = today_epoch_day();
+            let (y, m, _) = format_epoch_day_parts(today);
+            st.selected_cal_day = if st.cal_year == y && st.cal_month == m {
+                today
+            } else {
+                0
+            };
             if let Some(w) = weak.upgrade() {
-                stats::refresh_calendar(&w, &st, today_epoch_day());
+                stats::refresh_calendar(&w, &st, today);
             }
         });
     }
@@ -1671,9 +1815,15 @@ fn android_main(app: slint::android::AndroidApp) {
             } else {
                 st.cal_month += 1;
             }
-            st.selected_cal_day = 0;
+            let today = today_epoch_day();
+            let (y, m, _) = format_epoch_day_parts(today);
+            st.selected_cal_day = if st.cal_year == y && st.cal_month == m {
+                today
+            } else {
+                0
+            };
             if let Some(w) = weak.upgrade() {
-                stats::refresh_calendar(&w, &st, today_epoch_day());
+                stats::refresh_calendar(&w, &st, today);
             }
         });
     }
@@ -2022,6 +2172,7 @@ fn android_main(app: slint::android::AndroidApp) {
         let weak = window.as_weak();
         window.on_toggle_habit(move |id, amount| {
             let mut celebration: Option<String> = None;
+            let mut undo_msg: Option<String> = None;
             {
                 let mut st = state.borrow_mut();
                 let prev_restore = st.restore;
@@ -2040,6 +2191,7 @@ fn android_main(app: slint::android::AndroidApp) {
                 let app_ref = st.android_app.clone();
                 let freeze = st.extra.streak_freeze;
                 let mut completed_now_title: Option<(String, i32)> = None;
+                let mut undo_entry: Option<(i32, i64, Option<i32>, bool)> = None;
                 let due_count_before = st.habits.iter().filter(|h| h.is_due_on(target_day)).count();
                 let was_all_done = due_count_before > 0
                     && st
@@ -2048,7 +2200,7 @@ fn android_main(app: slint::android::AndroidApp) {
                         .filter(|h| h.is_due_on(target_day))
                         .all(|h| h.is_completed_today(target_day));
                 if let Some(h) = st.habits.iter_mut().find(|h| h.id == id) {
-                    if h.status_on(today) != 0 {
+                    if h.status_on(today) != 0 || h.status_on(target_day) != 0 {
                         return;
                     }
                     let cur = h.count_on(target_day);
@@ -2056,6 +2208,9 @@ fn android_main(app: slint::android::AndroidApp) {
                     if h.water && ((amount != -1 && cur >= goal) || (amount == -1 && cur == 0)) {
                         return;
                     }
+                    let prev_prog = h.progress.get(&target_day).copied();
+                    let was_skipped = h.skipped.contains(&target_day);
+                    undo_entry = Some((id, target_day, prev_prog, was_skipped));
                     if target_day < h.created {
                         if let Some((_, &first_rule)) = h.rules.first_key_value() {
                             h.rules.entry(target_day).or_insert(first_rule);
@@ -2065,6 +2220,7 @@ fn android_main(app: slint::android::AndroidApp) {
                     h.skipped.remove(&target_day);
                     if (h.water && amount == -1) || (!h.water && cur >= goal) {
                         h.progress.remove(&target_day);
+                        undo_msg = Some(format!("Cleared \"{}\"", h.title));
                     } else {
                         let next_c = if h.water {
                             let serving = if matches!(amount, 250 | 500 | 750 | 1000) {
@@ -2077,6 +2233,11 @@ fn android_main(app: slint::android::AndroidApp) {
                             cur + 1
                         };
                         h.progress.insert(target_day, next_c);
+                        if next_c >= goal {
+                            undo_msg = Some(format!("Marked \"{}\" done", h.title));
+                        } else {
+                            undo_msg = Some(format!("Updated \"{}\"", h.title));
+                        }
                         if cur < goal && next_c >= goal {
                             let s = h.current_streak_with_freeze(today, freeze);
                             completed_now_title = Some((h.title.clone(), s));
@@ -2091,6 +2252,7 @@ fn android_main(app: slint::android::AndroidApp) {
                         trigger_haptic(app_ref.as_ref());
                     }
                 }
+                st.checkin_undo = undo_entry;
                 let due_count_after = st.habits.iter().filter(|h| h.is_due_on(target_day)).count();
                 let is_all_done = due_count_after > 0
                     && st
@@ -2108,6 +2270,22 @@ fn android_main(app: slint::android::AndroidApp) {
                 }
             }
             if let Some(w) = weak.upgrade() {
+                if let Some(msg) = undo_msg {
+                    w.set_checkin_undo_label(SharedString::from(msg));
+                    w.set_show_checkin_undo(true);
+                    let weak_u = w.as_weak();
+                    let timer = Timer::default();
+                    timer.start(
+                        TimerMode::SingleShot,
+                        Duration::from_millis(3500),
+                        move || {
+                            if let Some(win) = weak_u.upgrade() {
+                                win.set_show_checkin_undo(false);
+                            }
+                        },
+                    );
+                    state.borrow_mut().checkin_undo_timer = Some(timer);
+                }
                 if let Some(msg) = celebration {
                     w.set_milestone_label(SharedString::from(msg));
                     w.set_show_milestone(true);
@@ -2295,25 +2473,7 @@ fn android_main(app: slint::android::AndroidApp) {
                     pick_color_id(&h.title)
                 };
 
-                let mut days_vec = Vec::with_capacity(30);
-                for offset in (0..30).rev() {
-                    let day = today - offset;
-                    let (_, _, dom) = format_epoch_day_parts(day);
-                    let status = if h.is_completed_today(day) {
-                        3
-                    } else if h.is_skipped_on(day) {
-                        2
-                    } else if h.is_due_on(day) {
-                        1
-                    } else {
-                        0
-                    };
-                    days_vec.push(HabitInfoDay {
-                        day_num: SharedString::from(format!("{dom}")),
-                        status,
-                        is_today: offset == 0,
-                    });
-                }
+                let days_vec = habit_info_days(&h, today);
 
                 let cur_streak = h.current_streak_with_freeze(today, freeze);
                 let best_streak = h.streaks(h.created, today, freeze).1;
@@ -2428,9 +2588,9 @@ fn android_main(app: slint::android::AndroidApp) {
                         .trim()
                         .parse::<i32>()
                         .ok()
-                        .filter(|n| (1..=9999).contains(n) || *n == target)
+                        .filter(|n| (1..=10_000_000).contains(n) || *n == target)
                     else {
-                        form.set_field_error("Enter a goal from 1 to 9999 ml.".into());
+                        form.set_field_error("Enter a goal from 1 to 10000000 ml.".into());
                         return;
                     };
                     let Some(plan) = WaterPlan::parse(
@@ -2958,6 +3118,27 @@ mod tests {
     }
 
     #[test]
+    fn info_calendar_distinguishes_missed_rest_pending_and_done() {
+        let today = days_from_civil(2026, 12, 23);
+        let mut h = sample_habit(1, 0, 2);
+        h.created = today - 3;
+        h.progress.extend([(today - 3, 2), (today - 1, 1)]);
+        h.skipped.insert(today - 2);
+        let days = habit_info_days(&h, today);
+        assert_eq!(days.len(), 30);
+        assert_eq!(days[0].day_num.as_str(), "24");
+        assert_eq!(
+            days[25..].iter().map(|d| d.status).collect::<Vec<_>>(),
+            [0, 3, 2, 1, 4]
+        );
+        assert!(days[29].is_today);
+        h.progress.insert(today, 2);
+        assert_eq!(habit_info_days(&h, today)[29].status, 3);
+        h.freq = 2;
+        assert_eq!(habit_info_days(&h, today)[28].status, 2);
+    }
+
+    #[test]
     fn date_roundtrip_and_leap_years() {
         let cases = [(1970, 1, 1), (2000, 2, 29), (2024, 2, 29), (2026, 12, 13)];
         for (y, m, d) in cases {
@@ -2980,6 +3161,25 @@ mod tests {
         assert_eq!(calc_percent(20, 28), 71); // 71.43% -> 71%
         assert_eq!(calc_percent(14, 14), 100);
         assert_eq!(calc_percent(5, 0), 0);
+    }
+
+    #[test]
+    fn journal_week_stays_stable_across_month_and_year_boundaries() {
+        let today = days_from_civil(2027, 1, 2);
+        let week = journal_days(today, today);
+        assert_eq!(format_epoch_day(*week.start()), "2026-12-27");
+        for day in week.clone() {
+            assert_eq!(journal_days(day, today), week);
+        }
+        assert_eq!(journal_days(today - 7, today), today - 13..=today - 7);
+    }
+
+    #[test]
+    fn greeting_and_time_are_single_line() {
+        assert_eq!(greeting(719), "Good morning");
+        assert_eq!(greeting(720), "Good afternoon");
+        assert_eq!(greeting(1020), "Good evening");
+        assert_eq!(format_12h_inline("20:30").to_uppercase(), "8:30 PM");
     }
 
     #[test]

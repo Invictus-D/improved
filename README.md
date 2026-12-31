@@ -8,7 +8,7 @@
 
 Built with **Slint 1.19** + **Rust** and minimal Android Java helpers — no accounts, no ads, no tracking, and zero `INTERNET` permission.
 
-[![Version](https://img.shields.io/badge/version-1.1.2--beta-F97316?style=flat-square)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-1.1.2--beta-22C55E?style=flat-square)](CHANGELOG.md)
 [![Platform](https://img.shields.io/badge/platform-Android-3DDC84?style=flat-square&logo=android&logoColor=white)](ANDROID_CHECKS.md)
 [![Rust](https://img.shields.io/badge/Rust-2021-orange?style=flat-square&logo=rust&logoColor=white)](https://www.rust-lang.org/)
 [![Slint](https://img.shields.io/badge/UI-Slint%201.19-2379F4?style=flat-square)](https://slint.dev/)
@@ -31,7 +31,7 @@ Built with **Slint 1.19** + **Rust** and minimal Android Java helpers — no acc
 | **Smart Reminders** | Local notification reminders with `cute_notification.mp3` sound, **Quiet hours**, **Daily summary**, **`Mark Done` / `Snooze 15m`** actions, and `BootReceiver` restore after reboot. |
 | **Widgets & App Lock** | Home-screen check-in widget and optional device-authenticated app lock (biometric / screen lock) with `FLAG_SECURE` lock curtain. |
 | **Privacy & Backups** | Zero `INTERNET` permission, zero ads, zero telemetry, `allowBackup="false"`, `data_extraction_rules.xml` lockdown, SAF Export / Import TSV, Share backup, and optional weekly local copies. |
-| **Design & Polish** | Bundled **Poppins** typography, **Sunset Streak** adaptive & monochrome launcher icon, warm obsidian dark palette (`#FBBF24 → #F97316 → #FB7185`), floating bottom navigation bar (`Today`, `Journal`, `Stats`, `Settings`), centered Add Habit button, and theme-aware styling (`System`, `Light`, `Dark`, `AMOLED`). |
+| **Design & Polish** | Bundled **Poppins** typography, **Sunset Streak** adaptive & monochrome launcher icon, floating bottom navigation bar (`Today`, `Journal`, `Stats`, `Settings`), centered Add Habit button, and theme-aware styling (`System`, `Light`, `Dark`, `AMOLED`). |
 
 ---
 

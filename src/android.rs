@@ -65,6 +65,10 @@ pub(super) fn call_void_method(app: Option<&slint::android::AndroidApp>, method:
         "requestNotificationPermissionDelayed" => {
             jni::jni_str!("requestNotificationPermissionDelayed")
         }
+        "openExactAlarmSettings" => jni::jni_str!("openExactAlarmSettings"),
+        "confirmRestoreBackup" => jni::jni_str!("confirmRestoreBackup"),
+        "cancelRestoreBackup" => jni::jni_str!("cancelRestoreBackup"),
+        "testReminder" => jni::jni_str!("testReminder"),
         _ => return,
     };
     let vm = unsafe { jni::JavaVM::from_raw(vm_ptr) };
@@ -86,6 +90,39 @@ pub(super) fn call_void_method(app: Option<&slint::android::AndroidApp>, method:
 
 #[cfg(not(target_os = "android"))]
 pub(super) fn call_void_method(_: Option<&()>, _: &str) {}
+
+#[cfg(target_os = "android")]
+pub(super) fn call_set_app_icon(app: Option<&slint::android::AndroidApp>, index: i32) {
+    let Some(app) = app else { return };
+    let vm_ptr = app.vm_as_ptr() as *mut jni::sys::JavaVM;
+    let act_ptr = app.activity_as_ptr() as jni::sys::jobject;
+    if vm_ptr.is_null() || act_ptr.is_null() {
+        return;
+    }
+    let vm = unsafe { jni::JavaVM::from_raw(vm_ptr) };
+    let _ = vm.attach_current_thread(|env| -> jni::errors::Result<()> {
+        env.with_local_frame(4, |env| -> jni::errors::Result<()> {
+            let activity = std::mem::ManuallyDrop::new(unsafe {
+                jni::objects::JObject::from_raw(env, act_ptr)
+            });
+            if env
+                .call_method(
+                    &*activity,
+                    jni::jni_str!("setAppIcon"),
+                    jni::jni_sig!("(I)V"),
+                    &[jni::objects::JValue::Int(index)],
+                )
+                .is_err()
+            {
+                clear_jni_exception(env);
+            }
+            Ok(())
+        })
+    });
+}
+
+#[cfg(not(target_os = "android"))]
+pub(super) fn call_set_app_icon(_: Option<&()>, _: i32) {}
 
 #[cfg(target_os = "android")]
 pub(super) fn set_android_reminder_flag(
@@ -346,7 +383,7 @@ pub(super) fn move_reminder(
             let activity = std::mem::ManuallyDrop::new(unsafe {
                 jni::objects::JObject::from_raw(env, act_ptr)
             });
-            let result = env.call_method(
+            let result = match env.call_method(
                 &*activity,
                 jni::jni_str!("moveHabitReminder"),
                 jni::jni_sig!("(II)Ljava/lang/String;"),
@@ -354,10 +391,190 @@ pub(super) fn move_reminder(
                     jni::objects::JValue::Int(id),
                     jni::objects::JValue::Int(minutes),
                 ],
-            )?;
-            let message = env.cast_local::<jni::objects::JString>(result.l()?)?;
+            ) {
+                Ok(r) => r,
+                Err(e) => {
+                    clear_jni_exception(env);
+                    return Err(e);
+                }
+            };
+            let obj = match result.l() {
+                Ok(o) => o,
+                Err(e) => {
+                    clear_jni_exception(env);
+                    return Err(e);
+                }
+            };
+            if obj.is_null() {
+                return Ok(unavailable());
+            }
+            let message = match env.cast_local::<jni::objects::JString>(obj) {
+                Ok(s) => s,
+                Err(e) => {
+                    clear_jni_exception(env);
+                    return Err(e);
+                }
+            };
             Ok(message.to_string())
         })
     })
     .unwrap_or_else(|_: jni::errors::Error| unavailable())
 }
+
+#[cfg(target_os = "android")]
+pub(super) fn consume_exact_alarm_prompt(app: Option<&slint::android::AndroidApp>) -> bool {
+    let Some(app) = app else { return false };
+    let vm_ptr = app.vm_as_ptr() as *mut jni::sys::JavaVM;
+    let act_ptr = app.activity_as_ptr() as jni::sys::jobject;
+    if vm_ptr.is_null() || act_ptr.is_null() {
+        return false;
+    }
+    let vm = unsafe { jni::JavaVM::from_raw(vm_ptr) };
+    let out = vm.attach_current_thread(|env| -> jni::errors::Result<bool> {
+        env.with_local_frame(4, |env| -> jni::errors::Result<bool> {
+            let activity = std::mem::ManuallyDrop::new(unsafe {
+                jni::objects::JObject::from_raw(env, act_ptr)
+            });
+            match env.call_method(
+                &*activity,
+                jni::jni_str!("consumeExactAlarmPrompt"),
+                jni::jni_sig!("()Z"),
+                &[],
+            ) {
+                Ok(v) => v.z(),
+                Err(_) => {
+                    clear_jni_exception(env);
+                    Ok(false)
+                }
+            }
+        })
+    });
+    out.unwrap_or(false)
+}
+
+#[cfg(not(target_os = "android"))]
+pub(super) fn consume_exact_alarm_prompt(_: Option<&()>) -> bool {
+    false
+}
+
+#[cfg(target_os = "android")]
+pub(super) fn consume_restore_prompt(app: Option<&slint::android::AndroidApp>) -> i32 {
+    call_int_getter(app, jni::jni_str!("consumeRestorePrompt"))
+}
+
+#[cfg(not(target_os = "android"))]
+pub(super) fn consume_restore_prompt(_: Option<&()>) -> i32 {
+    -1
+}
+
+#[cfg(target_os = "android")]
+fn call_int_getter(app: Option<&slint::android::AndroidApp>, name: &jni::strings::JNIStr) -> i32 {
+    let Some(app) = app else { return -1 };
+    let vm_ptr = app.vm_as_ptr() as *mut jni::sys::JavaVM;
+    let act_ptr = app.activity_as_ptr() as jni::sys::jobject;
+    if vm_ptr.is_null() || act_ptr.is_null() {
+        return -1;
+    }
+    let vm = unsafe { jni::JavaVM::from_raw(vm_ptr) };
+    let out = vm.attach_current_thread(|env| -> jni::errors::Result<i32> {
+        env.with_local_frame(4, |env| -> jni::errors::Result<i32> {
+            let activity = std::mem::ManuallyDrop::new(unsafe {
+                jni::objects::JObject::from_raw(env, act_ptr)
+            });
+            match env.call_method(&*activity, name, jni::jni_sig!("()I"), &[]) {
+                Ok(v) => v.i(),
+                Err(_) => {
+                    clear_jni_exception(env);
+                    Ok(-1)
+                }
+            }
+        })
+    });
+    out.unwrap_or(-1)
+}
+
+#[cfg(target_os = "android")]
+pub(super) fn consume_lock_prompt(app: Option<&slint::android::AndroidApp>) -> i32 {
+    call_int_getter(app, jni::jni_str!("consumeLockPrompt"))
+}
+
+#[cfg(not(target_os = "android"))]
+pub(super) fn consume_lock_prompt(_: Option<&()>) -> i32 {
+    -1
+}
+
+#[cfg(target_os = "android")]
+pub(super) fn consume_vibration_prompt(app: Option<&slint::android::AndroidApp>) -> i32 {
+    call_int_getter(app, jni::jni_str!("consumeVibrationPrompt"))
+}
+
+#[cfg(not(target_os = "android"))]
+pub(super) fn consume_vibration_prompt(_: Option<&()>) -> i32 {
+    -1
+}
+
+#[cfg(target_os = "android")]
+pub(super) fn set_app_lock(app: Option<&slint::android::AndroidApp>, enable: bool) {
+    let Some(app) = app else { return };
+    let vm_ptr = app.vm_as_ptr() as *mut jni::sys::JavaVM;
+    let act_ptr = app.activity_as_ptr() as jni::sys::jobject;
+    if vm_ptr.is_null() || act_ptr.is_null() {
+        return;
+    }
+    let vm = unsafe { jni::JavaVM::from_raw(vm_ptr) };
+    let _ = vm.attach_current_thread(|env| -> jni::errors::Result<()> {
+        env.with_local_frame(4, |env| -> jni::errors::Result<()> {
+            let activity = std::mem::ManuallyDrop::new(unsafe {
+                jni::objects::JObject::from_raw(env, act_ptr)
+            });
+            if env
+                .call_method(
+                    &*activity,
+                    jni::jni_str!("setAppLock"),
+                    jni::jni_sig!("(Z)V"),
+                    &[jni::objects::JValue::Bool(enable)],
+                )
+                .is_err()
+            {
+                clear_jni_exception(env);
+            }
+            Ok(())
+        })
+    });
+}
+
+#[cfg(not(target_os = "android"))]
+pub(super) fn set_app_lock(_: Option<&()>, _: bool) {}
+
+#[cfg(target_os = "android")]
+pub(super) fn set_vibration_duration(app: Option<&slint::android::AndroidApp>, ms: i32) {
+    let Some(app) = app else { return };
+    let vm_ptr = app.vm_as_ptr() as *mut jni::sys::JavaVM;
+    let act_ptr = app.activity_as_ptr() as jni::sys::jobject;
+    if vm_ptr.is_null() || act_ptr.is_null() {
+        return;
+    }
+    let vm = unsafe { jni::JavaVM::from_raw(vm_ptr) };
+    let _ = vm.attach_current_thread(|env| -> jni::errors::Result<()> {
+        env.with_local_frame(4, |env| -> jni::errors::Result<()> {
+            let activity = std::mem::ManuallyDrop::new(unsafe {
+                jni::objects::JObject::from_raw(env, act_ptr)
+            });
+            if env
+                .call_method(
+                    &*activity,
+                    jni::jni_str!("setVibrationDuration"),
+                    jni::jni_sig!("(I)V"),
+                    &[jni::objects::JValue::Int(ms)],
+                )
+                .is_err()
+            {
+                clear_jni_exception(env);
+            }
+            Ok(())
+        })
+    });
+}
+
+#[cfg(not(target_os = "android"))]
+pub(super) fn set_vibration_duration(_: Option<&()>, _: i32) {}

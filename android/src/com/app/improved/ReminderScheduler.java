@@ -57,6 +57,7 @@ public class ReminderScheduler {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
             if (nm != null) {
+                if (nm.getNotificationChannel(CHANNEL_ID) != null) return;
                 try {
                     nm.deleteNotificationChannel("water_reminders");
                     nm.deleteNotificationChannel("habit_reminders_v2");
@@ -94,7 +95,7 @@ public class ReminderScheduler {
     }
 
     /** Configures quiet hours where reminders are silently deferred to the next day. */
-    public static void setQuietHours(Context ctx, boolean enabled, int startHour, int endHour) {
+    public static synchronized void setQuietHours(Context ctx, boolean enabled, int startHour, int endHour) {
         int s = Math.max(0, Math.min(23, startHour));
         int e = Math.max(0, Math.min(23, endHour));
         ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -123,7 +124,7 @@ public class ReminderScheduler {
     }
 
     /** Enables or disables the evening daily summary notification. */
-    public static void setDailySummary(Context ctx, boolean enabled, int hour24) {
+    public static synchronized void setDailySummary(Context ctx, boolean enabled, int hour24) {
         int h = Math.max(0, Math.min(23, hour24));
         SharedPreferences prefs = ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
         prefs.edit()
@@ -146,7 +147,7 @@ public class ReminderScheduler {
     }
 
     /** Enables or disables the configured water reminders (persisted in SharedPreferences). */
-    public static void setWaterRemindersEnabled(Context ctx, boolean enabled) {
+    public static synchronized void setWaterRemindersEnabled(Context ctx, boolean enabled) {
         SharedPreferences prefs = ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
         prefs.edit()
             .putBoolean("water_enabled", enabled)
@@ -158,9 +159,9 @@ public class ReminderScheduler {
     }
 
     /** Enables or disables all reminders globally (persisted in SharedPreferences). */
-    public static void setRemindersEnabled(Context ctx, boolean enabled) {
-        ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .edit()
+    public static synchronized void setRemindersEnabled(Context ctx, boolean enabled) {
+        SharedPreferences prefs = ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+        prefs.edit()
             .putBoolean("reminders_enabled", enabled)
             .apply();
         if (enabled) {
@@ -168,11 +169,11 @@ public class ReminderScheduler {
         } else {
             AlarmManager am = (AlarmManager) ctx.getSystemService(Context.ALARM_SERVICE);
             if (am == null) return;
-            for (int i = 0; i < waterCount(ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)); i++) {
+            int wc = waterCount(prefs);
+            for (int i = 0; i < wc; i++) {
                 cancelByReqCode(ctx, am, 1000 + i);
             }
             cancelByReqCode(ctx, am, REQ_DAILY_SUMMARY);
-            SharedPreferences prefs = ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
             for (String key : prefs.getAll().keySet()) {
                 try {
                     int id = Integer.parseInt(key);
@@ -185,14 +186,21 @@ public class ReminderScheduler {
 
     private static void cancelByReqCode(Context ctx, AlarmManager am, int reqCode) {
         Intent intent = new Intent(ctx, ReminderReceiver.class);
-        int flags = PendingIntent.FLAG_UPDATE_CURRENT;
+        int flags = PendingIntent.FLAG_NO_CREATE;
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
             flags |= PendingIntent.FLAG_IMMUTABLE;
         }
         PendingIntent pi = PendingIntent.getBroadcast(ctx, reqCode, intent, flags);
-        am.cancel(pi);
+        if (pi != null) {
+            am.cancel(pi);
+            pi.cancel();
+        }
         intent.setAction("com.app.improved.SNOOZED");
-        am.cancel(PendingIntent.getBroadcast(ctx, reqCode, intent, flags));
+        PendingIntent snoozePi = PendingIntent.getBroadcast(ctx, reqCode, intent, flags);
+        if (snoozePi != null) {
+            am.cancel(snoozePi);
+            snoozePi.cancel();
+        }
         NotificationManager nm = ctx.getSystemService(NotificationManager.class);
         if (nm != null) nm.cancel(reqCode);
     }
@@ -221,6 +229,8 @@ public class ReminderScheduler {
                 "Take a moment to review today's habits & mood.",
                 sumH, 0, false
             );
+        } else {
+            cancelByReqCode(ctx, am, REQ_DAILY_SUMMARY);
         }
 
         // Restore all custom habit alarms persisted in SharedPreferences (survives reboot!)
@@ -246,7 +256,7 @@ public class ReminderScheduler {
         }
     }
 
-    public static void scheduleHabitReminder(Context ctx, int habitId, String title, int hour24, int minute) {
+    public static synchronized void scheduleHabitReminder(Context ctx, int habitId, String title, int hour24, int minute) {
         ensureChannel(ctx);
         AlarmManager am = (AlarmManager) ctx.getSystemService(Context.ALARM_SERVICE);
         if (am == null) return;
@@ -254,6 +264,7 @@ public class ReminderScheduler {
         String cleanTitle = title == null ? "Habit Reminder" : title.replace('\t', ' ').replace('\n', ' ');
         int h = Math.max(0, Math.min(23, hour24));
         int m = Math.max(0, Math.min(59, minute));
+        int moveKey = Math.abs(habitId) > 1000000000 ? Math.abs(habitId) - 1000000000 : habitId;
 
         // Persist so BootReceiver restores this exact alarm after restart
         SharedPreferences prefs = ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
@@ -262,7 +273,7 @@ public class ReminderScheduler {
             .putString(String.valueOf(habitId), h + "\t" + m + "\t" + cleanTitle);
         if (old != null && !old.equals(h + "\t" + m + "\t" + cleanTitle)) {
             cancelByReqCode(ctx, am, 5000 + habitId);
-            editor.remove("move_" + habitId);
+            editor.remove("move_" + moveKey);
         }
         editor.apply();
 
@@ -273,11 +284,12 @@ public class ReminderScheduler {
         }
     }
 
-    public static void cancelHabitReminder(Context ctx, int habitId) {
+    public static synchronized void cancelHabitReminder(Context ctx, int habitId) {
+        int moveKey = Math.abs(habitId) > 1000000000 ? Math.abs(habitId) - 1000000000 : habitId;
         ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .edit()
             .remove(String.valueOf(habitId))
-            .remove("move_" + habitId)
+            .remove("move_" + moveKey)
             .apply();
 
         AlarmManager am = (AlarmManager) ctx.getSystemService(Context.ALARM_SERVICE);
@@ -288,7 +300,7 @@ public class ReminderScheduler {
     static boolean isCurrent(Context ctx, int code, int key, String title) {
         SharedPreferences prefs = ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
         if (code == REQ_DAILY_SUMMARY) return prefs.getBoolean("summary_enabled", false);
-        if (key <= 0) return false;
+        if (key <= 0 || title == null) return false;
         if (isWaterCode(code)) {
             return code-1000 < waterCount(prefs) && isWaterEnabled(ctx) && key == prefs.getInt("water_id", 0)
                     && title.equals(prefs.getString("water_title", ""));
@@ -297,7 +309,7 @@ public class ReminderScheduler {
         return key == habitForCode(code) && value != null && value.endsWith("\t" + title);
     }
 
-    static void reconcile(Context ctx, java.util.Set<Integer> keep, int waterId, String waterTitle, java.util.List<Integer> times) {
+    static synchronized void reconcile(Context ctx, java.util.Set<Integer> keep, int waterId, String waterTitle, java.util.List<Integer> times) {
         SharedPreferences prefs = ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
         for (String name : prefs.getAll().keySet()) {
             try {
@@ -454,8 +466,9 @@ public class ReminderScheduler {
         intent.putExtra("title", title);
         intent.putExtra("body", body);
         intent.putExtra("id", reqCode);
-        int key = reqCode >= 5000 || reqCode < 0 ? habitForCode(reqCode) :
-                ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).getInt("water_id", 0);
+        int key = reqCode == REQ_DAILY_SUMMARY ? 0
+                : (reqCode >= 5000 || reqCode < 0 ? habitForCode(reqCode)
+                    : ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).getInt("water_id", 0));
         intent.putExtra("habitId", key);
         intent.putExtra("hour24", hour24);
         intent.putExtra("minute", minute);
@@ -482,8 +495,20 @@ public class ReminderScheduler {
         }
         PendingIntent pi = PendingIntent.getBroadcast(ctx, reqCode, intent, flags);
         long triggerAt = cal.getTimeInMillis();
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pi);
+        scheduleExact(am, triggerAt, pi);
+    }
+
+    static void scheduleExact(AlarmManager am, long triggerAt, PendingIntent pi) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            if (am.canScheduleExactAlarms()) {
+                am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pi);
+            } else {
+                am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pi);
+            }
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pi);
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.KITKAT) {
+            am.setExact(AlarmManager.RTC_WAKEUP, triggerAt, pi);
         } else {
             am.set(AlarmManager.RTC_WAKEUP, triggerAt, pi);
         }

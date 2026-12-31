@@ -9,7 +9,8 @@ public class HabitWidget extends AppWidgetProvider {
     private static final ExecutorService queue = Executors.newSingleThreadExecutor();
     private static final String ACTION = "com.app.improved.CHECK";
     public static void refresh(Context c) {
-        queue.execute(() -> render(c));
+        final Context appCtx = c.getApplicationContext();
+        queue.execute(() -> render(appCtx));
     }
     public static void refreshSync(Context c) {
         render(c);
